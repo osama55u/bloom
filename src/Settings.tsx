@@ -359,6 +359,8 @@ function SettingsApp() {
 						<OverlaysTab
 							volumeOverlayEnabled={settings.volumeOverlayEnabled}
 							toggleVolumeOverlay={settings.toggleVolumeOverlay}
+							hudInNotch={settings.hudInNotch}
+							toggleHudInNotch={settings.toggleHudInNotch}
 							volumeEdgeEnabled={settings.volumeEdgeEnabled}
 							toggleVolumeEdge={settings.toggleVolumeEdge}
 							brightnessOverlayEnabled={settings.brightnessOverlayEnabled}

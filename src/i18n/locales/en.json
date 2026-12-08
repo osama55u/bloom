@@ -148,6 +148,8 @@
 			"net": "Net"
 		},
 		"overlays": {
+			"hudInNotch": "Show in Notch",
+			"hudInNotchDesc": "Volume and brightness changes appear in the notch instead of the screen edge",
 			"volume": "Volume HUD",
 			"volumeDesc": "Bloom volume overlay",
 			"volumeEdge": "Show on Edge Hover",

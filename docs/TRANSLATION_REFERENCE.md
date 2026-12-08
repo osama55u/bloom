@@ -195,6 +195,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
+| `settings.overlays.hudInNotch` | Show in Notch |
+| `settings.overlays.hudInNotchDesc` | Volume and brightness changes appear in the notch instead of the screen edge |
 | `settings.overlays.volume` | Volume HUD |
 | `settings.overlays.volumeDesc` | Bloom volume overlay |
 | `settings.overlays.volumeEdge` | Show on Edge Hover |

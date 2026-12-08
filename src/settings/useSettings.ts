@@ -83,6 +83,9 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-shelf-persist") === "true"
 	);
 	const [volumeOverlayEnabled, setVolumeOverlayEnabled] = useState(true);
+	const [hudInNotch, setHudInNotch] = useState(
+		() => localStorage.getItem("bloom-hud-in-notch") === "true"
+	);
 	const [volumeEdgeEnabled, setVolumeEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-volume-edge-enabled") !== "false"
 	);
@@ -258,6 +261,7 @@ export function useSettings() {
 			apply(getVal("bloom-music-compact-notch"), setMusicCompactNotch, readBool);
 			apply(getVal("bloom-shelf-persist"), setShelfPersist, readBool);
 			apply(getVal("bloom-volume-overlay-enabled"), setVolumeOverlayEnabled, readBool);
+			apply(getVal("bloom-hud-in-notch"), setHudInNotch, readBool);
 			apply(getVal("bloom-brightness-overlay-enabled"), setBrightnessOverlayEnabled, readBool);
 			apply(getVal("bloom-media-ambience-enabled"), setMediaAmbienceEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
@@ -470,6 +474,7 @@ export function useSettings() {
 		"bloom-temp-unit": (v) => setTempUnitFahrenheit(v === "fahrenheit"),
 		"bloom-auto-update": setAutoUpdate,
 		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
+		"bloom-hud-in-notch": { set: setHudInNotch, defaultValue: false },
 		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
 		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
 		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
@@ -692,6 +697,12 @@ export function useSettings() {
 		const next = !volumeOverlayEnabled;
 		setVolumeOverlayEnabled(next);
 		saveSetting("bloom-volume-overlay-enabled", String(next));
+	};
+
+	const toggleHudInNotch = () => {
+		const next = !hudInNotch;
+		setHudInNotch(next);
+		saveSetting("bloom-hud-in-notch", String(next));
 	};
 
 	const toggleVolumeEdge = () => {
@@ -1209,6 +1220,8 @@ export function useSettings() {
 		// Overlays
 		volumeOverlayEnabled,
 		toggleVolumeOverlay,
+		hudInNotch,
+		toggleHudInNotch,
 		volumeEdgeEnabled,
 		toggleVolumeEdge,
 		brightnessOverlayEnabled,

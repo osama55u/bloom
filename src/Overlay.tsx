@@ -638,6 +638,13 @@ function OverlayApp() {
 	const [brightnessEdgeEnabled, setBrightnessEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-brightness-edge-enabled") !== "false"
 	);
+	// With `bloom-hud-in-notch`, the notch shows volume/brightness changes and
+	// this window only keeps the edge-hover HUD.
+	const [hudInNotch, setHudInNotch] = useState(
+		() => localStorage.getItem("bloom-hud-in-notch") === "true"
+	);
+	const hudInNotchRef = useRef(hudInNotch);
+	hudInNotchRef.current = hudInNotch;
 
 	// Shared state
 	const [scale, setScale] = useState(() =>
@@ -710,6 +717,9 @@ function OverlayApp() {
 				}
 				if (settings && settings["bloom-brightness-overlay-enabled"] !== undefined) {
 					setBrightnessOverlayEnabled(settings["bloom-brightness-overlay-enabled"] === "true");
+				}
+				if (settings && settings["bloom-hud-in-notch"] !== undefined) {
+					setHudInNotch(settings["bloom-hud-in-notch"] === "true");
 				}
 				if (settings && settings["bloom-volume-overlay-enabled"] !== undefined) {
 					setVolumeOverlayEnabled(settings["bloom-volume-overlay-enabled"] === "true");
@@ -793,6 +803,7 @@ function OverlayApp() {
 			const { volume: newVolume, is_muted } = event.payload;
 			setVolume(newVolume);
 			setIsMuted(is_muted);
+			if (hudInNotchRef.current) return;
 			setMode("volume");
 			resetHideTimeout();
 		});
@@ -816,6 +827,7 @@ function OverlayApp() {
 			invoke("hide_native_osd");
 			const { brightness: newBrightness } = event.payload;
 			setBrightness(newBrightness);
+			if (hudInNotchRef.current) return;
 			setMode("brightness");
 			resetHideTimeout();
 		});
@@ -872,6 +884,10 @@ function OverlayApp() {
 		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
 		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
 		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
+		"bloom-hud-in-notch": {
+			set: (value: unknown) => setHudInNotch(value === true),
+			defaultValue: false
+		},
 		"bloom-scale": setScale,
 		"bloom-language": {
 			set: (value) => setLocale(resolveLanguage(String(value))),

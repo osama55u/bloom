@@ -114,6 +114,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-volume-edge-enabled`        | `"true"` / `"false"` | `"true"` | Trigger volume HUD by hovering the left screen edge.                     |
 | `bloom-brightness-overlay-enabled` | `"true"` / `"false"` | `"true"` | Show Bloom brightness HUD when brightness changes.                       |
 | `bloom-brightness-edge-enabled`    | `"true"` / `"false"` | `"true"` | Trigger brightness HUD by hovering the right screen edge.                |
+| `bloom-hud-in-notch`               | `"true"` / `"false"` | `"false"` | Show volume and brightness changes in the notch instead of the edge HUD. Follows the volume/brightness overlay toggles; edge hover still opens the edge HUD. |
 
 ### Appearance
 

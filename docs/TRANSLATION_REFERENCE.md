@@ -749,6 +749,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe` | Keep apps in the dock when they close to the system tray |
 | `ui.dockTab.appSeparator` | App Separator |
 | `ui.dockTab.showADividerBeforeUnpinnedApps` | Show a divider before unpinned apps |
+| `ui.dockTab.magnification` | Magnification |
+| `ui.dockTab.magnificationDesc` | Icons grow under the cursor and bounce when clicked |
 | `ui.dockTab.showTheTaskViewButtonBesideStart` | Show the Task View button beside Start |
 | `ui.dockTab.dockExtras` | Dock Extras |
 | `ui.dockTab.showDrivesFoldersAndTheRecycleBinBesideTheApps` | Show drives, folders and the Recycle Bin beside the apps |

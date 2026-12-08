@@ -66,6 +66,7 @@ export function useSettings() {
 	const [calendarEnabled, setCalendarEnabled] = useState(true);
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
+	const [screenshotsEnabled, setScreenshotsEnabled] = useState(true);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -85,6 +86,9 @@ export function useSettings() {
 	const [volumeOverlayEnabled, setVolumeOverlayEnabled] = useState(true);
 	const [hudInNotch, setHudInNotch] = useState(
 		() => localStorage.getItem("bloom-hud-in-notch") === "true"
+	);
+	const [notificationsInNotch, setNotificationsInNotch] = useState(
+		() => localStorage.getItem("bloom-notifications-in-notch") === "true"
 	);
 	const [volumeEdgeEnabled, setVolumeEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-volume-edge-enabled") !== "false"
@@ -253,6 +257,7 @@ export function useSettings() {
 			apply(getVal("bloom-calendar-monday-first"), setCalendarMondayFirst, readBool);
 			apply(getVal("bloom-notch-command-center-enabled"), setControlsPanelEnabled, readBool);
 			apply(getVal("bloom-notch-devices-enabled"), setDevicesPanelEnabled, readBool);
+			apply(getVal("bloom-screenshots-in-notch"), setScreenshotsEnabled, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
@@ -265,6 +270,7 @@ export function useSettings() {
 			apply(getVal("bloom-shelf-persist"), setShelfPersist, readBool);
 			apply(getVal("bloom-volume-overlay-enabled"), setVolumeOverlayEnabled, readBool);
 			apply(getVal("bloom-hud-in-notch"), setHudInNotch, readBool);
+			apply(getVal("bloom-notifications-in-notch"), setNotificationsInNotch, readBool);
 			apply(getVal("bloom-brightness-overlay-enabled"), setBrightnessOverlayEnabled, readBool);
 			apply(getVal("bloom-media-ambience-enabled"), setMediaAmbienceEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
@@ -453,6 +459,7 @@ export function useSettings() {
 		"bloom-calendar-monday-first": setCalendarMondayFirst,
 		"bloom-notch-command-center-enabled": setControlsPanelEnabled,
 		"bloom-notch-devices-enabled": setDevicesPanelEnabled,
+		"bloom-screenshots-in-notch": setScreenshotsEnabled,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
@@ -480,6 +487,7 @@ export function useSettings() {
 		"bloom-auto-update": setAutoUpdate,
 		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
 		"bloom-hud-in-notch": { set: setHudInNotch, defaultValue: false },
+		"bloom-notifications-in-notch": { set: setNotificationsInNotch, defaultValue: false },
 		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
 		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
 		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
@@ -658,6 +666,12 @@ export function useSettings() {
 		saveSetting("bloom-notch-devices-enabled", String(next));
 	};
 
+	const toggleScreenshots = () => {
+		const next = !screenshotsEnabled;
+		setScreenshotsEnabled(next);
+		saveSetting("bloom-screenshots-in-notch", String(next));
+	};
+
 	const toggleTimerSound = () => {
 		const next = !timerSoundEnabled;
 		setTimerSoundEnabled(next);
@@ -708,6 +722,12 @@ export function useSettings() {
 		const next = !hudInNotch;
 		setHudInNotch(next);
 		saveSetting("bloom-hud-in-notch", String(next));
+	};
+
+	const toggleNotificationsInNotch = () => {
+		const next = !notificationsInNotch;
+		setNotificationsInNotch(next);
+		saveSetting("bloom-notifications-in-notch", String(next));
 	};
 
 	const toggleVolumeEdge = () => {
@@ -1154,6 +1174,8 @@ export function useSettings() {
 		toggleControlsPanel,
 		devicesPanelEnabled,
 		toggleDevicesPanel,
+		screenshotsEnabled,
+		toggleScreenshots,
 		enabledPanelCount,
 		timerSoundEnabled,
 		toggleTimerSound,
@@ -1235,6 +1257,8 @@ export function useSettings() {
 		toggleVolumeOverlay,
 		hudInNotch,
 		toggleHudInNotch,
+		notificationsInNotch,
+		toggleNotificationsInNotch,
 		volumeEdgeEnabled,
 		toggleVolumeEdge,
 		brightnessOverlayEnabled,

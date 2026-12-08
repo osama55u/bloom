@@ -609,6 +609,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 				"monday-first-calendar": "resting",
 				"command-center": "resting",
 				"connected-devices": "device",
+				screenshots: "resting",
 				"timer-sound": "resting",
 				"keep-items": "resting",
 				"weather-status": "resting",

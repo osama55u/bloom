@@ -82,6 +82,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-calendar-monday-first` | `"true"` / `"false"` | `"false"` | Start calendar weeks on Monday; Sunday remains the default. Grid padding and notch height follow this setting. |
 | `bloom-notch-command-center-enabled` | `"true"` / `"false"` | `"true"` | Show the Command Center panel in the notch. |
 | `bloom-notch-devices-enabled` | `"true"` / `"false"` | `"false"` | Show the Connected devices panel in the notch. Settings keeps at least one of the panels (calendar, Command Center, Connected devices) on; if all are off, the notch shows Command Center. |
+| `bloom-screenshots-in-notch` | `"true"` / `"false"` | `"true"` | Show the Screenshots section in the notch: the newest images from the Windows Screenshots folder, and a short preview in the notch when a new one is saved. Files are only read, never changed. |
 | `bloom-music-mode-enabled`  | `"true"` / `"false"`              | `"true"` | Enable interactive music media widget.                                                                   |
 | `bloom-music-compact-notch` | `"true"` / `"false"`              | `"true"` | Show compact music display (visualizer + artwork) in collapsed notch.                                    |
 | `bloom-notch-remember-panel` | `"true"` / `"false"` | `"true"` | Click opens the last-used panel when on; when off, click opens `bloom-notch-default-panel`. |
@@ -115,6 +116,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-brightness-overlay-enabled` | `"true"` / `"false"` | `"true"` | Show Bloom brightness HUD when brightness changes.                       |
 | `bloom-brightness-edge-enabled`    | `"true"` / `"false"` | `"true"` | Trigger brightness HUD by hovering the right screen edge.                |
 | `bloom-hud-in-notch`               | `"true"` / `"false"` | `"false"` | Show volume and brightness changes in the notch instead of the edge HUD. Follows the volume/brightness overlay toggles; edge hover still opens the edge HUD. |
+| `bloom-notifications-in-notch`     | `"true"` / `"false"` | `"false"` | Mirror new Windows notifications (WhatsApp, mail, ...) into the notch, read from the Windows notification database. Hover shows the whole message; a dot stays until it is opened or dismissed. |
 
 ### Appearance
 

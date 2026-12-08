@@ -12,6 +12,7 @@ import {
 	Timer,
 	Archive,
 	Headphones,
+	Camera,
 	SlidersHorizontal,
 	X
 } from "lucide-react";
@@ -40,6 +41,8 @@ interface NotchTabProps {
 	toggleControlsPanel: () => void;
 	devicesPanelEnabled: boolean;
 	toggleDevicesPanel: () => void;
+	screenshotsEnabled: boolean;
+	toggleScreenshots: () => void;
 	enabledPanelCount: number;
 	notchRememberPanel: boolean;
 	toggleNotchRememberPanel: () => void;
@@ -92,6 +95,8 @@ export function NotchTab({
 	toggleControlsPanel,
 	devicesPanelEnabled,
 	toggleDevicesPanel,
+	screenshotsEnabled,
+	toggleScreenshots,
 	enabledPanelCount,
 	notchRememberPanel,
 	toggleNotchRememberPanel,
@@ -265,6 +270,18 @@ export function NotchTab({
 							disabled={isLastPanel(devicesPanelEnabled)}
 							onChange={toggleDevicesPanel}
 						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					previewId="screenshots"
+					icon={Camera}
+					label={t("ui.notchTab.screenshots")}
+					desc={t("ui.notchTab.screenshotsDesc")}
+				>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={screenshotsEnabled} onChange={toggleScreenshots} />
 						<span className="slider"></span>
 					</label>
 				</SettingRow>

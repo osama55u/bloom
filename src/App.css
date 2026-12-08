@@ -146,6 +146,140 @@ img {
 	background: var(--bloom-text, white);
 }
 
+/* A Windows notification (bloom-notifications-in-notch): icon, sender and a
+   preview on arrival; the whole message and actions while hovered. */
+.notch-notification {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: 10px;
+	/* 14 + 36px head + 14 fills the 64px arrival pill exactly. */
+	padding: 14px 18px;
+	box-sizing: border-box;
+	color: var(--bloom-text, white);
+	text-align: left;
+	cursor: pointer;
+}
+
+.notch-notification-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.notch-notification-avatar {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	color: white;
+	font-size: 16px;
+	font-weight: 700;
+}
+
+.notch-notification-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.notch-notification-title-row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.notch-notification-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.notch-notification-meta {
+	flex-shrink: 0;
+	font-size: 11px;
+	opacity: 0.55;
+}
+
+.notch-notification-preview {
+	display: block;
+	overflow: hidden;
+	font-size: 13px;
+	opacity: 0.75;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.notch-notification-body {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 18px;
+	opacity: 0.85;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+}
+
+.notch-notification-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: auto;
+}
+
+.notch-notification-actions button {
+	padding: 6px 14px;
+	border: none;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--bloom-text, white);
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+	cursor: pointer;
+}
+
+.notch-notification-actions button:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.notch-notification-actions button.primary {
+	color: #06260f;
+	background: #32d74b;
+}
+
+.notch-notification-actions button.primary:hover {
+	background: #4ae062;
+}
+
+/* A notification not yet opened or dismissed; hovering the notch shows it. */
+.notch-unread-dot {
+	position: absolute;
+	top: 50%;
+	right: 14px;
+	z-index: 2;
+	width: 7px;
+	height: 7px;
+	margin-top: -3.5px;
+	border-radius: 50%;
+	background: #32d74b;
+	pointer-events: none;
+}
+
 .notch-hud-value {
 	min-width: 42px;
 	text-align: right;
@@ -1616,6 +1750,16 @@ img {
 	overflow: hidden;
 }
 
+/* With the tab row in, the panels start below it. */
+.bloom.with-notch-tabs .calendar-timer-content,
+.bloom.with-notch-tabs .command-center-content-minimal,
+.bloom.with-notch-tabs .shelf-content,
+.bloom.with-notch-tabs .shots-content,
+.bloom.with-notch-tabs .qp {
+	top: 72px;
+	height: calc(100% - 72px);
+}
+
 /* Shelf panel */
 .shelf-content {
 	position: absolute;
@@ -1625,16 +1769,46 @@ img {
 	height: calc(100% - 36px);
 	box-sizing: border-box;
 	z-index: 2;
-	padding: 12px 14px;
+	/* Keep the side padding in sync with SHELF_SIDE_PADDING in App.tsx. */
+	padding: 4px 18px 16px;
 	display: flex;
 	flex-direction: column;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 28px 28px;
 	overflow: hidden;
+}
+
+/* Tray buttons in the open notch's top row. */
+.shelf-round-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	color: color-mix(in srgb, var(--bloom-text, white) 82%, transparent);
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+	cursor: pointer;
+	transition:
+		background 0.15s ease,
+		color 0.15s ease;
+}
+
+.shelf-round-button:hover {
+	color: var(--bloom-text, white);
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.shelf-round-button.active {
+	color: #06260f;
+	background: #32d74b;
 }
 
 .shelf-empty {
 	flex: 1;
+	min-height: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1681,6 +1855,15 @@ img {
 	min-height: 0;
 }
 
+/* Centres a short row without hiding the start of an overflowing one. */
+.shelf-items-grid > :first-child {
+	margin-left: auto;
+}
+
+.shelf-items-grid > :last-child {
+	margin-right: auto;
+}
+
 /* A thin themed scrollbar once the row overflows, so items past the first
    three can be reached without a wheel (and it shows that there are more).
    Setting the standard scrollbar-width would make Chromium ignore these. */
@@ -1716,30 +1899,34 @@ img {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	padding: 6px;
-	border-radius: 12px;
-	background: rgba(255, 255, 255, 0.06);
+	align-items: center;
+	padding: 4px 4px 6px;
+	box-sizing: border-box;
+	border-radius: 14px;
+	text-align: center;
 	cursor: pointer;
 	min-width: 0;
 	flex: 0 0 auto;
-	width: 104px;
+	width: 132px;
+	transition: background 0.15s ease;
 }
 
 .shelf-tile:hover {
-	background: rgba(255, 255, 255, 0.12);
+	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
 }
 
+.shelf-tile.selected {
+	background: color-mix(in srgb, #32d74b 16%, transparent);
+}
+
+/* Pictures keep their shape: a wide photo stays wide, a page stays tall. */
 .shelf-tile-preview {
 	position: relative;
-	height: 84px;
-	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.05);
+	width: 100%;
+	height: 76px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	overflow: hidden;
-	opacity: 0.85;
 }
 
 .shelf-tile-placeholder {
@@ -1754,9 +1941,10 @@ img {
 .shelf-tile-preview img {
 	position: relative;
 	z-index: 1;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
+	max-width: 100%;
+	max-height: 100%;
+	border-radius: 8px;
+	object-fit: contain;
 	animation: shelf-thumb-in 0.22s ease both;
 }
 
@@ -1770,6 +1958,9 @@ img {
 }
 
 .shelf-tile.is-text .shelf-tile-preview {
+	width: 96px;
+	border-radius: 8px;
+	overflow: hidden;
 	background: rgba(255, 255, 255, 0.075);
 	box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.16);
 }
@@ -1804,11 +1995,228 @@ img {
 }
 
 .shelf-tile-name {
-	font-size: 11px;
+	max-width: 100%;
+	margin-top: 8px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	opacity: 0.85;
+}
+
+/* Size, and pixel size for pictures ("2.3 MB · 1672x941"), or "Folder". */
+.shelf-tile-meta {
+	max-width: 100%;
+	min-height: 15px;
+	margin-top: 1px;
+	font-size: 11px;
+	line-height: 15px;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.55;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shelf-tile-check {
+	position: absolute;
+	top: 4px;
+	right: 10px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	border: 1.5px solid color-mix(in srgb, var(--bloom-text, white) 45%, transparent);
+	border-radius: 50%;
+	color: #06260f;
+	background: rgba(0, 0, 0, 0.55);
+}
+
+.shelf-tile.selected .shelf-tile-check {
+	border-color: #32d74b;
+	background: #32d74b;
+}
+
+/* Shown while selecting: what is selected and what can be done with it. */
+.shelf-actions {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	margin-top: 10px;
+	flex-shrink: 0;
+}
+
+.shelf-actions-info {
+	flex: 1;
+	font-size: 12px;
+	opacity: 0.6;
+}
+
+.shelf-action {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 13px;
+	border: none;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--bloom-text, white);
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+	cursor: pointer;
+}
+
+.shelf-action:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.shelf-action.primary {
+	color: #06260f;
+	background: #32d74b;
+}
+
+.shelf-action.primary:hover {
+	background: #4ae062;
+}
+
+.shelf-action:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.shelf-convert {
+	position: relative;
+}
+
+.shelf-convert-menu {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 6px);
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	min-width: 150px;
+	padding: 4px;
+	border-radius: 12px;
+	background: #1c1c1c;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.shelf-convert-menu button {
+	padding: 7px 10px;
+	border: none;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+	color: #eee;
+	background: transparent;
+	cursor: pointer;
+}
+
+.shelf-convert-menu button:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+/* The open notch's second row, under the clock (see App.tsx): the sections
+   in the middle, the tray's buttons at the sides. */
+.notch-tab-row {
+	position: absolute;
+	top: 36px;
+	left: 0;
+	right: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 12px;
+	box-sizing: border-box;
+	color: var(--bloom-text, white);
+}
+
+.notch-top-side {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.notch-top-side.right {
+	justify-content: flex-end;
+}
+
+.notch-tab-row .shelf-round-button {
+	width: 30px;
+	height: 30px;
+}
+
+.notch-tabs-bar {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+}
+
+.notch-tab {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 34px;
+	height: 28px;
+	padding: 0 9px;
+	box-sizing: border-box;
+	border: none;
+	border-radius: 999px;
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	opacity: 0.7;
+	cursor: pointer;
+	transition:
+		background 0.15s ease,
+		opacity 0.15s ease;
+}
+
+.notch-tab:hover {
+	opacity: 1;
+	background: color-mix(in srgb, var(--bloom-text, white) 8%, transparent);
+}
+
+.notch-tab.active {
+	opacity: 1;
+	background: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
+}
+
+.notch-tab-count {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.notch-tabs-divider {
+	width: 1px;
+	height: 18px;
+	margin: 0 4px;
+	background: color-mix(in srgb, var(--bloom-text, white) 18%, transparent);
 }
 
 .shelf-tile-remove {
@@ -1832,6 +2240,29 @@ img {
 
 .shelf-tile:hover .shelf-tile-remove {
 	opacity: 1;
+}
+
+/* The tray's count at the left of the closed pill; a click opens the tray. */
+.pill-shelf-count {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 6px;
+	border: none;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: inherit;
+	background: transparent;
+	cursor: pointer;
+}
+
+.pill-shelf-count:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
 }
 
 /* Device alert: a device's drawing, name and battery across the whole pill */
@@ -2677,4 +3108,211 @@ img {
 .cmp-output-check {
 	font-size: 11px;
 	opacity: 0.6;
+}
+
+/* Screenshots section (see App.tsx): one row of the newest screenshots. */
+.shots-content {
+	position: absolute;
+	top: 36px;
+	left: 0;
+	width: 100%;
+	height: calc(100% - 36px);
+	box-sizing: border-box;
+	z-index: 2;
+	padding: 4px 18px 12px;
+	display: flex;
+	flex-direction: column;
+	color: var(--bloom-text, white);
+	border-radius: 0 0 28px 28px;
+	overflow: hidden;
+}
+
+.shots-grid {
+	flex: 1;
+	display: flex;
+	gap: 8px;
+	min-height: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	/* Scrolls with the wheel or a swipe; no bar. */
+	scrollbar-width: none;
+}
+
+.shots-grid::-webkit-scrollbar {
+	display: none;
+}
+
+/* Centres a short row without hiding the start of an overflowing one. */
+.shots-grid > :first-child {
+	margin-left: auto;
+}
+
+.shots-grid > :last-child {
+	margin-right: auto;
+}
+
+.shot-tile {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 128px;
+	padding: 4px 4px 6px;
+	box-sizing: border-box;
+	border-radius: 14px;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.shot-tile:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+}
+
+.shot-tile.is-new {
+	background: color-mix(in srgb, #32d74b 10%, transparent);
+}
+
+.shot-tile-preview {
+	position: relative;
+	width: 120px;
+	height: 68px;
+	border-radius: 8px;
+	overflow: hidden;
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.shot-tile-preview img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	animation: shelf-thumb-in 0.22s ease both;
+}
+
+.shot-tile-new {
+	position: absolute;
+	top: 5px;
+	left: 5px;
+	padding: 0 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 16px;
+	color: #06260f;
+	background: #32d74b;
+}
+
+/* Copy, Paint and Snipping Tool, shown on hover. */
+.shot-tile-actions {
+	position: absolute;
+	right: 5px;
+	bottom: 5px;
+	display: flex;
+	gap: 4px;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+}
+
+.shot-tile:hover .shot-tile-actions {
+	opacity: 1;
+}
+
+.shot-tile-actions button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	color: #fff;
+	background: rgba(0, 0, 0, 0.7);
+	cursor: pointer;
+}
+
+.shot-tile-actions button:hover {
+	background: rgba(0, 0, 0, 0.88);
+}
+
+.shot-tile-time {
+	margin-top: 6px;
+	font-size: 11px;
+	line-height: 15px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	opacity: 0.6;
+}
+
+.shots-empty {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--bloom-text, white) 60%, transparent);
+}
+
+.shots-empty-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--bloom-text, white);
+}
+
+/* A new screenshot, shown briefly in the pill. */
+.notch-shot {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 72px;
+	padding: 0 14px;
+	box-sizing: border-box;
+	color: var(--bloom-text, white);
+	cursor: pointer;
+}
+
+.notch-shot-thumb {
+	flex-shrink: 0;
+	width: 76px;
+	height: 46px;
+	border-radius: 8px;
+	overflow: hidden;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.notch-shot-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.notch-shot-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.notch-shot-title {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.notch-shot-meta {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	opacity: 0.6;
+}
+
+.notch-shot .shelf-round-button {
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
 }

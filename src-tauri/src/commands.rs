@@ -130,11 +130,7 @@ pub fn setup_shelf_drop(app: AppHandle) {
 pub async fn shelf_thumbnail(path: String) -> crate::shelf_preview::ShelfPreview {
     tauri::async_runtime::spawn_blocking(move || crate::shelf_preview::preview(&path))
         .await
-        .unwrap_or(crate::shelf_preview::ShelfPreview {
-            thumb: None,
-            text: None,
-            folder: false,
-        })
+        .unwrap_or_else(|_| crate::shelf_preview::ShelfPreview::empty())
 }
 
 /// Opens a shelf file in its default app. Uses the opener plugin's Rust API

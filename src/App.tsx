@@ -46,6 +46,63 @@ const HUD_PULSE_RADIUS = 16;
 const HUD_ROW_RETURN_DELAY_S = 0.22;
 /** Snappier than the regular pill springs so the HUD keeps up with key presses. */
 const HUD_SPRING = { type: "spring", stiffness: 900, damping: 55 } as const;
+/** A soft spring with a little overshoot for the notification growing on hover. */
+const NOTIF_SPRING = { type: "spring", stiffness: 380, damping: 24 } as const;
+
+/** A Windows notification mirrored into the notch (`bloom-notifications-in-notch`). */
+type NotchNotification = {
+	id: number;
+	app_id: string;
+	app_name: string;
+	title: string;
+	body: string;
+	arrival_ms: number;
+};
+const NOTIF_SHOW_MS = 4000;
+/** How long the expanded notification stays after the pointer leaves it. */
+const NOTIF_LINGER_MS = 1500;
+const NOTIF_WIDTH = 320;
+const NOTIF_HEIGHT = 64;
+const NOTIF_EXPANDED_WIDTH = 380;
+const NOTIF_EXPANDED_HEIGHT = 172;
+const NOTIF_RADIUS = 16;
+const NOTIF_EXPANDED_RADIUS = 22;
+
+/** A file in the Windows Screenshots folder (`bloom-screenshots-in-notch`). */
+type Screenshot = { path: string; modified_ms: number; size: number };
+/** How long a new screenshot shows in the pill. */
+const SHOT_FLASH_MS = 3500;
+const SHOT_FLASH_WIDTH = 400;
+const SHOT_FLASH_HEIGHT = 72;
+const SHOT_FLASH_RADIUS = 22;
+/** Screenshots newer than this (Unix ms) count as new on the section's tab. */
+const SHOTS_SEEN_KEY = "bloom-screenshots-seen-at";
+
+/** "Just now", "12 minutes ago", "3 hours ago", then the date and time. */
+function shotTimeLabel(ms: number, now: number, locale: string): string {
+	const minutes = Math.floor((now - ms) / 60000);
+	if (minutes < 1) return t("screenshots.justNow");
+	const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+	if (minutes < 60) return relative.format(-minutes, "minute");
+	const hours = Math.floor(minutes / 60);
+	if (hours < 12) return relative.format(-hours, "hour");
+	return new Date(ms).toLocaleString(locale, {
+		day: "numeric",
+		month: "short",
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+}
+
+const isWhatsApp = (appId: string) => /whatsapp/i.test(appId);
+
+/** WhatsApp green, else a steady colour per app. */
+function notifAvatarColor(appId: string): string {
+	if (isWhatsApp(appId)) return "#25D366";
+	let hash = 0;
+	for (const ch of appId) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+	return `hsl(${Math.abs(hash) % 360} 55% 45%)`;
+}
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { BluetoothPanel } from "./components/BluetoothPanel";
@@ -81,7 +138,24 @@ import {
 	Volume2,
 	SunDim,
 	SunMedium,
-	Sun
+	Sun,
+	MessageCircle,
+	CircleCheck,
+	ShoppingBasket,
+	Trash,
+	Check,
+	FileArchive,
+	ArrowLeftRight,
+	Hand,
+	CalendarDays,
+	LayoutGrid,
+	Headphones,
+	Camera,
+	Copy,
+	Brush,
+	Scissors,
+	FolderOpen,
+	Crop
 } from "lucide-react";
 
 /**
@@ -96,8 +170,29 @@ import {
  */
 type NotchPanel = "calendar" | "command-center" | "devices";
 const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices"];
+// The tabs under the open notch's clock row; keep in sync with .notch-tab-row.
+const NOTCH_TAB_ROW_HEIGHT = 36;
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
+const NOTCH_TAB_ICONS: Record<NotchPanel, typeof CalendarDays> = {
+	calendar: CalendarDays,
+	"command-center": LayoutGrid,
+	devices: Headphones
+};
+const notchTabLabel = (panel: NotchPanel) =>
+	panel === "calendar"
+		? t("preview.panels.calendar")
+		: panel === "command-center"
+			? t("ui.notchTab.commandCenter")
+			: t("ui.connectedDevicesPanel.connectedDevices");
+const shelfConvertLabel = (target: ShelfConvertTarget) =>
+	target === "png"
+		? t("shelf.toPng")
+		: target === "jpg"
+			? t("shelf.toJpg")
+			: target === "pdf"
+				? t("shelf.toPdf")
+				: t("shelf.shrink");
 
 // The Connected devices panel grows with its list between these heights;
 // the maximum is the size the panel had before it grew to fit.
@@ -449,6 +544,28 @@ interface ShelfPreview {
 	thumb: string | null;
 	text: string | null;
 	folder: boolean;
+	size?: number | null;
+	width?: number | null;
+	height?: number | null;
+}
+
+/** Width of the open file tray; four tiles fit side by side. */
+const SHELF_WIDTH = 600;
+const SHELF_SIDE_PADDING = 18;
+type ShelfConvertTarget = "png" | "jpg" | "pdf" | "shrink";
+const SHELF_CONVERT_TARGETS: readonly ShelfConvertTarget[] = ["png", "jpg", "pdf", "shrink"];
+
+/** "2.3 MB", "640 KB", "12 B". */
+function formatFileSize(bytes: number, locale: string): string {
+	const units = ["B", "KB", "MB", "GB", "TB"];
+	let value = bytes;
+	let unit = 0;
+	while (value >= 1000 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	const digits = unit === 0 || value >= 100 ? 0 : 1;
+	return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`;
 }
 
 interface ShelfItem {
@@ -467,6 +584,7 @@ type BloomMode =
 	| "announcement"
 	| "status"
 	| "shelf"
+	| "screenshots"
 	| "wifi"
 	| "bluetooth"
 	| "devices"
@@ -689,6 +807,17 @@ function App() {
 	const lastHudVolumeRef = useRef<string | null>(null);
 	const lastHudBrightnessRef = useRef<number | null>(null);
 	const showHudPulseRef = useRef<(pulse: HudPulse) => void>(() => {});
+	// Windows notifications shown in the notch (`bloom-notifications-in-notch`).
+	const [notificationsInNotch, setNotificationsInNotch] = useState(
+		() => localStorage.getItem("bloom-notifications-in-notch") === "true"
+	);
+	const notificationsInNotchRef = useRef(notificationsInNotch);
+	notificationsInNotchRef.current = notificationsInNotch;
+	// The notification on screen, and the latest one not yet dealt with (the dot).
+	const [notif, setNotif] = useState<NotchNotification | null>(null);
+	const [unreadNotif, setUnreadNotif] = useState<NotchNotification | null>(null);
+	// Once hovered, a notification leaves soon after the pointer does.
+	const notifHoveredRef = useRef(false);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
 		parseInt(localStorage.getItem("bloom-low-battery-threshold") || "20")
 	);
@@ -923,7 +1052,6 @@ function App() {
 	const rightWidgetsRef = useRef<HTMLDivElement>(null);
 	const timeCenterRef = useRef<HTMLDivElement>(null);
 	const musicBubbleRef = useRef<HTMLButtonElement>(null);
-	const shelfBubbleRef = useRef<HTMLButtonElement>(null);
 	const agentBubbleRef = useRef<HTMLButtonElement>(null);
 	const reportNotchRect = useRef<() => void>(() => {});
 	// The pill's target box in window CSS px, and the sender that applies the
@@ -972,6 +1100,7 @@ function App() {
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
 		!hudPulse &&
+		!notif &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -1004,7 +1133,7 @@ function App() {
 		const updateRect = () => {
 			if (bloomRef.current && windowLabel === "main") {
 				// Activity bubbles sit beside the pill and must stay clickable too.
-				const rects = [bloomRef.current, musicBubbleRef.current, shelfBubbleRef.current, agentBubbleRef.current]
+				const rects = [bloomRef.current, musicBubbleRef.current, agentBubbleRef.current]
 					.filter((el): el is NonNullable<typeof el> => el !== null)
 					.map((el) => el.getBoundingClientRect());
 				const left = Math.min(...rects.map((r) => r.left));
@@ -1152,6 +1281,10 @@ function App() {
 	const [settingsDevicesPanelEnabled, setSettingsDevicesPanelEnabled] = useState(
 		() => localStorage.getItem("bloom-notch-devices-enabled") === "true"
 	);
+	// The Screenshots section (`bloom-screenshots-in-notch`) is on by default.
+	const [settingsScreenshotsEnabled, setSettingsScreenshotsEnabled] = useState(
+		() => localStorage.getItem("bloom-screenshots-in-notch") !== "false"
+	);
 	const connectedDevices = useConnectedDevices(
 		windowLabel === "main" && settingsDevicesPanelEnabled
 	);
@@ -1238,6 +1371,7 @@ function App() {
 					getVal("bloom-notch-command-center-enabled", "true") !== "false"
 				);
 				setSettingsDevicesPanelEnabled(getVal("bloom-notch-devices-enabled", "false") === "true");
+				setSettingsScreenshotsEnabled(getVal("bloom-screenshots-in-notch", "true") !== "false");
 				setSettingsTimerSoundEnabled(getVal("bloom-timer-sound-enabled", "true") !== "false");
 				setSettingsMusicModeEnabled(getVal("bloom-music-mode-enabled", "true") !== "false");
 				setRememberPanelEnabled(
@@ -1298,6 +1432,7 @@ function App() {
 				if (scaleVal !== null) setScale(parseFloat(scaleVal));
 				setNotchScale(parseScopedScale(getVal(NOTCH_SCALE_KEY)));
 				setHudInNotch(getVal("bloom-hud-in-notch") === "true");
+				setNotificationsInNotch(getVal("bloom-notifications-in-notch") === "true");
 
 				const widgetsVal = getVal("bloom-status-widgets");
 				if (widgetsVal) {
@@ -1359,6 +1494,7 @@ function App() {
 			"bloom-calendar-monday-first": setCalendarMondayFirst,
 			"bloom-notch-command-center-enabled": setSettingsControlsPanelEnabled,
 			"bloom-notch-devices-enabled": setSettingsDevicesPanelEnabled,
+			"bloom-screenshots-in-notch": setSettingsScreenshotsEnabled,
 			"bloom-timer-sound-enabled": setSettingsTimerSoundEnabled,
 			"bloom-music-mode-enabled": setSettingsMusicModeEnabled,
 			"bloom-notch-remember-panel": setRememberPanelEnabled,
@@ -1377,6 +1513,10 @@ function App() {
 			"bloom-scale": setScale,
 			"bloom-hud-in-notch": {
 				set: (value: unknown) => setHudInNotch(value === true),
+				defaultValue: false
+			},
+			"bloom-notifications-in-notch": {
+				set: (value: unknown) => setNotificationsInNotch(value === true),
 				defaultValue: false
 			},
 			[NOTCH_SCALE_KEY]: {
@@ -1537,6 +1677,21 @@ function App() {
 	// Drop file references whose files are gone (moved/deleted/drive unplugged)
 	// once at startup, so a persisted shelf does not accumulate dead entries.
 	// Text items are always kept.
+	useEffect(() => {
+		if (bloomMode !== "shelf") {
+			setShelfSelecting(false);
+			setShelfSelected((prev) => (prev.size === 0 ? prev : new Set()));
+			setShelfConvertOpen(false);
+		}
+	}, [bloomMode]);
+	useEffect(() => {
+		setShelfSelected((prev) => {
+			const ids = new Set(shelfItems.map((i) => i.id));
+			const next = new Set([...prev].filter((id) => ids.has(id)));
+			return next.size === prev.size ? prev : next;
+		});
+	}, [shelfItems]);
+
 	const shelfPrunedRef = useRef(false);
 	useEffect(() => {
 		if (shelfPrunedRef.current) return;
@@ -1633,22 +1788,18 @@ function App() {
 		e.currentTarget.setPointerCapture(e.pointerId);
 		shelfPointerRef.current = { id: item.id, x: e.clientX, y: e.clientY, dragging: false };
 	};
-	const handleShelfPointerMove = (e: React.PointerEvent<HTMLDivElement>, item: ShelfItem) => {
-		const st = shelfPointerRef.current;
-		if (!st || st.id !== item.id || st.dragging) return;
-		if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 6) return;
-		if (!item.path) return;
-		const path = item.path;
-		const icon = shelfThumbs[path]?.thumb ?? shelfDragIcon;
-		if (!icon) return;
-		st.dragging = true;
+	// Hands files to the OS drag: one tile, the selection, or the whole tray.
+	const dragShelfPaths = (paths: string[], thumb?: string | null) => {
+		if (paths.length === 0) return false;
+		const icon = thumb ?? shelfThumbs[paths[0]]?.thumb ?? shelfDragIcon;
+		if (!icon) return false;
 		// Picking an item up is a deliberate act; don't let the post-drop
 		// auto-close fire mid-drag.
 		clearShelfCollapse();
 		shelfSelfDragRef.current = true;
 		const dragStartedAt = Date.now();
-		startDrag({ item: [path], icon })
-			.catch((err) => console.error("[shelf] drag out failed:", path, err))
+		startDrag({ item: paths, icon })
+			.catch((err) => console.error("[shelf] drag out failed:", paths, err))
 			.finally(() => {
 				shelfSelfDragRef.current = false;
 				// A drop recorded during this drag means it landed back on the
@@ -1663,6 +1814,19 @@ function App() {
 					invoke("set_notch_hovered", { hovered: false }).catch(() => {});
 				}
 			});
+		return true;
+	};
+	const handleShelfPointerMove = (e: React.PointerEvent<HTMLDivElement>, item: ShelfItem) => {
+		const st = shelfPointerRef.current;
+		if (!st || st.id !== item.id || st.dragging) return;
+		if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 6) return;
+		if (!item.path) return;
+		// Pulling a selected tile takes the whole selection with it.
+		const paths =
+			shelfSelecting && shelfSelected.has(item.id) && selectedShelfPaths.length > 0
+				? selectedShelfPaths
+				: [item.path];
+		if (dragShelfPaths(paths)) st.dragging = true;
 	};
 	const handleShelfTileClick = (e: React.MouseEvent<HTMLDivElement>, item: ShelfItem) => {
 		e.stopPropagation();
@@ -1671,6 +1835,15 @@ function App() {
 		// Only this tile's own drag suppresses the click; a stale flag from a
 		// previous tile's drag-out must not swallow it.
 		if (st && st.id === item.id && st.dragging) return;
+		if (shelfSelecting) {
+			setShelfSelected((prev) => {
+				const next = new Set(prev);
+				if (next.has(item.id)) next.delete(item.id);
+				else next.add(item.id);
+				return next;
+			});
+			return;
+		}
 		openShelfItem(item);
 	};
 
@@ -1680,13 +1853,12 @@ function App() {
 	const shelfGridRef = useRef<HTMLDivElement>(null);
 	// Whether the shelf row overflows, so it gets room for its scrollbar.
 	const [shelfOverflowing, setShelfOverflowing] = useState(false);
-	// Measured against the open shelf's width (380px minus its 14px side
-	// padding) rather than the live one, which is still growing while the
-	// notch animates open. A removed tile stays in the row until its exit
+	// Measured against the open tray's width (minus its side padding) rather
+	// than the live one, which is still growing while the notch animates open. A removed tile stays in the row until its exit
 	// animation ends, so the row is measured again then.
 	const measureShelfOverflow = useCallback(() => {
 		const el = shelfGridRef.current;
-		setShelfOverflowing(!!el && el.scrollWidth > 380 - 28 + 1);
+		setShelfOverflowing(!!el && el.scrollWidth > SHELF_WIDTH - 2 * SHELF_SIDE_PADDING + 1);
 	}, []);
 	useLayoutEffect(measureShelfOverflow, [shelfItems, bloomMode, measureShelfOverflow]);
 	const shelfScrollRafRef = useRef<number | null>(null);
@@ -1765,6 +1937,7 @@ function App() {
 			prev === "calendar" ||
 			prev === "status" ||
 			prev === "shelf" ||
+			prev === "screenshots" ||
 			prev === "wifi" ||
 			prev === "bluetooth" ||
 			prev === "devices"
@@ -1859,6 +2032,74 @@ function App() {
 		const added = fresh.slice(0, room);
 		markShelfNew(added.map((i) => i.id));
 		setShelfItems([...added, ...prev]);
+	};
+
+	// Selection mode (the check button): tiles toggle instead of opening, and
+	// the action bar zips, converts or drags out what is selected.
+	const [shelfSelecting, setShelfSelecting] = useState(false);
+	const [shelfSelected, setShelfSelected] = useState<Set<string>>(() => new Set());
+	const [shelfConvertOpen, setShelfConvertOpen] = useState(false);
+	const [shelfBusy, setShelfBusy] = useState(false);
+	const endShelfSelecting = () => {
+		setShelfSelecting(false);
+		setShelfSelected(new Set());
+		setShelfConvertOpen(false);
+	};
+	const toggleShelfSelecting = () => {
+		if (shelfSelecting) endShelfSelecting();
+		else setShelfSelecting(true);
+	};
+	const allShelfPaths = shelfItems
+		.filter((i) => i.type === "file" && i.path)
+		.map((i) => i.path as string);
+	const selectedShelfPaths = shelfItems
+		.filter((i) => shelfSelected.has(i.id) && i.type === "file" && i.path)
+		.map((i) => i.path as string);
+	const clearShelf = () => {
+		clearShelfCollapse();
+		endShelfSelecting();
+		setShelfItems([]);
+	};
+	// Zip and convert write new files next to the originals; the results join
+	// the tray so they can be dragged on right away.
+	const runShelfAction = async (action: () => Promise<string[]>, done: (count: number) => string) => {
+		if (shelfBusy) return;
+		if (selectedShelfPaths.length === 0) {
+			showShelfNotice(t("shelf.selectFilesFirst"));
+			return;
+		}
+		setShelfBusy(true);
+		setShelfConvertOpen(false);
+		try {
+			const created = await action();
+			endShelfSelecting();
+			addShelfItems(created);
+			showShelfNotice(done(created.length));
+		} catch (err) {
+			console.error("[shelf] action failed:", err);
+			showShelfNotice(t("shelf.actionFailed"));
+		} finally {
+			setShelfBusy(false);
+		}
+	};
+	const zipSelectedShelfItems = () =>
+		runShelfAction(
+			async () => [await invoke<string>("shelf_zip", { paths: selectedShelfPaths })],
+			() => t("shelf.zipped")
+		);
+	const convertSelectedShelfItems = (target: ShelfConvertTarget) =>
+		runShelfAction(
+			() => invoke<string[]>("shelf_convert", { paths: selectedShelfPaths, target }),
+			(count) => tCount("shelf.convertedCount", count)
+		);
+	const shelfItemMeta = (item: ShelfItem, preview: ShelfPreview | undefined) => {
+		if (item.type === "text") return t("shelf.text");
+		if (!preview) return "";
+		if (preview.folder) return t("shelf.folder");
+		const parts: string[] = [];
+		if (typeof preview.size === "number") parts.push(formatFileSize(preview.size, getLocale()));
+		if (preview.width && preview.height) parts.push(`${preview.width}x${preview.height}`);
+		return parts.join(" · ");
 	};
 
 	const addShelfText = (text: string) => {
@@ -2267,8 +2508,13 @@ function App() {
 	const collapsedMode = musicActivity && !timerActive && !agentAlert ? "music" : "status";
 	const showMusicBubble =
 		musicActivity && (timerActive || !!agentAlert) && !isOpen && isVisible && !isHidden;
-	const showShelfBubble =
-		shelfItems.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
+	// The tray's count sits at the left of the closed pill, unless hover
+	// status widgets need that side.
+	const showShelfInPill =
+		shelfItems.length > 0 &&
+		!isOpen &&
+		bloomMode !== "announcement" &&
+		!(isHovered && statusWidgets.left.length > 0);
 	restingModeRef.current = collapsedMode;
 	bloomModeRef.current = bloomMode;
 
@@ -2281,7 +2527,7 @@ function App() {
 	};
 
 	// Expands the notch into a panel, or into an activity's own view.
-	const openNotch = (view: NotchPanel | "music" | "shelf") => {
+	const openNotch = (view: NotchPanel | "music" | "shelf" | "screenshots") => {
 		if (bloomMode === "announcement") return;
 		// Clicking a live activity skips hover expansion, so enter the same
 		// interaction state as opening the ordinary notch.
@@ -2894,6 +3140,214 @@ function App() {
 						? Volume1
 						: Volume2;
 	const showHudInNotch = hudPulse !== null && !isOpen && !agentAlert && !agentAlertOnScreen;
+
+	// Notifications: shown for a few seconds, expanded with actions while
+	// hovered, then a dot until opened or dismissed. The HUD goes first.
+	useEffect(() => {
+		const unlisten = listen<NotchNotification>("notch-notification", (event) => {
+			if (!notificationsInNotchRef.current || isOpenRef.current) return;
+			notifHoveredRef.current = false;
+			setNotif(event.payload);
+			setUnreadNotif(event.payload);
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, []);
+	useEffect(() => {
+		if (!notif) return;
+		if (isHovered) {
+			notifHoveredRef.current = true;
+			return;
+		}
+		const timer = setTimeout(
+			() => setNotif(null),
+			notifHoveredRef.current ? NOTIF_LINGER_MS : NOTIF_SHOW_MS
+		);
+		return () => clearTimeout(timer);
+	}, [notif, isHovered]);
+	useEffect(() => {
+		if (isOpen || !notificationsInNotch) {
+			setNotif(null);
+			setUnreadNotif(null);
+		}
+	}, [isOpen, notificationsInNotch]);
+	const showNotif =
+		notif !== null && !showHudInNotch && !isOpen && !agentAlert && !agentAlertOnScreen;
+	const notifExpanded = showNotif && isHovered;
+
+	// Screenshots: the newest files of the Screenshots folder for their own
+	// section, and a short preview in the pill when a new one is saved.
+	const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
+	const [shotThumbs, setShotThumbs] = useState<Record<string, ShelfPreview>>({});
+	const shotThumbPending = useRef<Set<string>>(new Set());
+	const [shotFlash, setShotFlash] = useState<Screenshot | null>(null);
+	const shotFlashHoveredRef = useRef(false);
+	const [shotCopied, setShotCopied] = useState<string | null>(null);
+	const [shotsSeenAt, setShotsSeenAt] = useState(() => {
+		const stored = Number(localStorage.getItem(SHOTS_SEEN_KEY));
+		if (stored > 0) return stored;
+		// First run: what is already in the folder is not new.
+		const now = Date.now();
+		localStorage.setItem(SHOTS_SEEN_KEY, String(now));
+		return now;
+	});
+	// What counted as new when the section was opened, for its badges.
+	const [shotsNewSince, setShotsNewSince] = useState(shotsSeenAt);
+	const shotPointerRef = useRef<{ path: string; x: number; y: number; dragging: boolean } | null>(
+		null
+	);
+	const settingsScreenshotsEnabledRef = useRef(settingsScreenshotsEnabled);
+	settingsScreenshotsEnabledRef.current = settingsScreenshotsEnabled;
+	const refreshScreenshots = useCallback(() => {
+		invoke<Screenshot[]>("list_screenshots")
+			.then(setScreenshots)
+			.catch(() => {});
+	}, []);
+	useEffect(() => {
+		if (windowLabel !== "main" || !settingsScreenshotsEnabled) {
+			setScreenshots([]);
+			setShotFlash(null);
+			return;
+		}
+		refreshScreenshots();
+		const unlisten = listen<Screenshot>("screenshot-taken", (event) => {
+			refreshScreenshots();
+			if (!settingsScreenshotsEnabledRef.current || isOpenRef.current) return;
+			shotFlashHoveredRef.current = false;
+			setShotFlash(event.payload);
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [windowLabel, settingsScreenshotsEnabled, refreshScreenshots]);
+	// Pictures for the flash at once, for the list once the section is open.
+	useEffect(() => {
+		const wanted = new Set<string>();
+		if (shotFlash) wanted.add(shotFlash.path);
+		if (bloomMode === "screenshots") for (const shot of screenshots) wanted.add(shot.path);
+		for (const path of wanted) {
+			if (shotThumbs[path] !== undefined || shotThumbPending.current.has(path)) continue;
+			shotThumbPending.current.add(path);
+			invoke<ShelfPreview>("shelf_thumbnail", { path })
+				.then((preview) => setShotThumbs((prev) => ({ ...prev, [path]: preview })))
+				.catch(() => {})
+				.finally(() => shotThumbPending.current.delete(path));
+		}
+	}, [shotFlash, screenshots, bloomMode, shotThumbs]);
+	// Forget pictures of screenshots that left the list.
+	useEffect(() => {
+		const listed = new Set(screenshots.map((shot) => shot.path));
+		setShotThumbs((prev) => {
+			const kept = Object.entries(prev).filter(([path]) => listed.has(path));
+			return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+		});
+	}, [screenshots]);
+	// The flash leaves after a few seconds, or soon after the pointer does.
+	useEffect(() => {
+		if (!shotFlash) return;
+		if (isHovered) {
+			shotFlashHoveredRef.current = true;
+			return;
+		}
+		const timer = setTimeout(
+			() => setShotFlash(null),
+			shotFlashHoveredRef.current ? NOTIF_LINGER_MS : SHOT_FLASH_MS
+		);
+		return () => clearTimeout(timer);
+	}, [shotFlash, isHovered]);
+	useEffect(() => {
+		if (isOpen) setShotFlash(null);
+	}, [isOpen]);
+	// Opening the section marks everything in it as seen.
+	useEffect(() => {
+		if (bloomMode !== "screenshots" || !isOpen) return;
+		refreshScreenshots();
+		setShotsNewSince(shotsSeenAt);
+		const now = Date.now();
+		setShotsSeenAt(now);
+		localStorage.setItem(SHOTS_SEEN_KEY, String(now));
+		// Only on opening; shotsSeenAt changes here itself.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [bloomMode, isOpen]);
+	const unseenShots = settingsScreenshotsEnabled
+		? screenshots.filter((shot) => shot.modified_ms > shotsSeenAt).length
+		: 0;
+	const showShotFlash =
+		shotFlash !== null &&
+		!showHudInNotch &&
+		!showNotif &&
+		!isOpen &&
+		!agentAlert &&
+		!agentAlertOnScreen;
+	const shotFlashMeta = (() => {
+		if (!shotFlash) return "";
+		const preview = shotThumbs[shotFlash.path];
+		const parts = [formatFileSize(shotFlash.size, getLocale())];
+		if (preview?.width && preview?.height) parts.push(`${preview.width}x${preview.height}`);
+		return parts.join(" · ");
+	})();
+	const copyShot = (path: string) => {
+		invoke("copy_screenshot", { path })
+			.then(() => {
+				setShotCopied(path);
+				window.setTimeout(() => setShotCopied((current) => (current === path ? null : current)), 1400);
+			})
+			.catch((err) => console.error("[screenshots] copy failed:", err));
+	};
+	const openShotsSection = () => {
+		setShotFlash(null);
+		openNotch("screenshots");
+	};
+	// A press opens the screenshot; pulling it drags the file out.
+	const handleShotPointerDown = (e: React.PointerEvent<HTMLDivElement>, path: string) => {
+		if (e.button !== 0 || (e.target as HTMLElement).closest(".shot-tile-actions")) return;
+		e.stopPropagation();
+		e.currentTarget.setPointerCapture(e.pointerId);
+		shotPointerRef.current = { path, x: e.clientX, y: e.clientY, dragging: false };
+	};
+	const handleShotPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+		const press = shotPointerRef.current;
+		if (!press || press.dragging) return;
+		if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+		press.dragging = true;
+		dragShelfPaths([press.path], shotThumbs[press.path]?.thumb);
+	};
+	const handleShotPointerUp = (path: string) => {
+		const press = shotPointerRef.current;
+		shotPointerRef.current = null;
+		if (press && !press.dragging && press.path === path) {
+			invoke("shelf_open", { path }).catch(console.error);
+		}
+	};
+	const openShotIn = (path: string, app: "paint" | "snipping") => {
+		invoke("open_screenshot_in", { path, app }).catch((err) =>
+			console.error("[screenshots] open in", app, "failed:", err)
+		);
+	};
+	const startScreenSnip = () => {
+		// Close the notch first so it is not in the picture.
+		releaseNotchHover();
+		window.setTimeout(() => invoke("start_screen_snip").catch(console.error), 350);
+	};
+	const notchLayerActive = showHudInNotch || showNotif || showShotFlash;
+	const dismissNotif = () => {
+		setNotif(null);
+		setUnreadNotif(null);
+	};
+	const openNotifApp = (notification: NotchNotification) => {
+		dismissNotif();
+		invoke("open_notification_app", { appId: notification.app_id }).catch(() => {});
+	};
+	const notifTimeLabel = (notification: NotchNotification) => {
+		const arrival = notification.arrival_ms > 0 ? notification.arrival_ms : Date.now();
+		if (Date.now() - arrival < 60_000) return t("notch.notification.now");
+		return new Date(arrival).toLocaleTimeString(getLocale(), {
+			hour: "numeric",
+			minute: "2-digit",
+			hour12: !timeFormat24h
+		});
+	};
 	const toggleVolumeLevel = () => {
 		handleVolumeChange(
 			displayVolume > 0 ? 0 : isMuted && volume > 0 ? volume : previousVolume.current
@@ -3270,10 +3724,12 @@ function App() {
 				: width;
 		}
 		if (hudPulse && !isOpen) return HUD_PULSE_WIDTH;
+		if (showNotif) return notifExpanded ? NOTIF_EXPANDED_WIDTH : NOTIF_WIDTH;
+		if (showShotFlash) return SHOT_FLASH_WIDTH;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
 		if (isCalendarMode) return 480;
-		if (bloomMode === "shelf") return 380;
+		if (bloomMode === "shelf" || bloomMode === "screenshots") return SHELF_WIDTH;
 		if (bloomMode === "command-center" && isOpen) return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "devices") return 350;
@@ -3292,11 +3748,21 @@ function App() {
 			if (settingsVisualizerEnabled && isPlaying) w += 30;
 			if (settingsAlbumArtEnabled) w += 30;
 		}
+		if (showShelfInPill) w += 44;
 
 		return w;
 	};
 
-	const getDynamicHeight = () => {
+	// The open notch's panels get a row of tabs under the clock row.
+	const showNotchTabs =
+		isOpen &&
+		isVisible &&
+		!isHidden &&
+		(asNotchPanel(bloomMode) !== null || bloomMode === "shelf" || bloomMode === "screenshots");
+
+	const getDynamicHeight = () => getPanelHeight() + (showNotchTabs ? NOTCH_TAB_ROW_HEIGHT : 0);
+
+	const getPanelHeight = () => {
 		if (!isExpanded || !isVisible || isHidden) {
 			return isImpacted ? 28.9 : 44.2;
 		}
@@ -3304,6 +3770,8 @@ function App() {
 			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
 		}
 		if (hudPulse && !isOpen) return HUD_PULSE_HEIGHT;
+		if (showNotif) return notifExpanded ? NOTIF_EXPANDED_HEIGHT : NOTIF_HEIGHT;
+		if (showShotFlash) return SHOT_FLASH_HEIGHT;
 		// Announcement card: body is line-clamped, so a fixed size fits both cases.
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) {
 			return announcement.url ? 168 : 148;
@@ -3317,9 +3785,13 @@ function App() {
 		// hover during an OS drag) and is sized to exactly one row of tiles,
 		// plus room for the scrollbar once the tiles overflow it.
 		if (bloomMode === "shelf") {
-			if (shelfItems.length === 0) return 130;
-			return shelfOverflowing ? 190 : 176;
+			if (shelfItems.length === 0) return 140;
+			// A row of tiles (plus its scrollbar once it overflows) and the
+			// action bar while selecting.
+			return (shelfOverflowing ? 196 : 186) + (shelfSelecting ? 46 : 0);
 		}
+		// One row of screenshots (the row scrolls without a bar).
+		if (bloomMode === "screenshots") return screenshots.length === 0 ? 120 : 154;
 		if (bloomMode === "command-center") return isOpen ? 230 : 36;
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
@@ -3341,7 +3813,10 @@ function App() {
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
 	const showPanelArrows =
-		isOpen && asNotchPanel(bloomMode) !== null && NOTCH_PANELS.filter(panelAvailable).length > 1;
+		!showNotchTabs &&
+		isOpen &&
+		asNotchPanel(bloomMode) !== null &&
+		NOTCH_PANELS.filter(panelAvailable).length > 1;
 
 	// Close compact media player expansions when notch is unhovered or mode changes
 	useEffect(() => {
@@ -3364,11 +3839,18 @@ function App() {
 	const pillTargetHeight = !isReady ? 34 : getDynamicHeight();
 	// Laptop-notch corners while the pill is a single row; panels keep their
 	// rounder corners, which their clipped content is drawn to match.
-	const notchBottomRadius = isCalendarMode
+	const notchBottomRadius =
+		isCalendarMode || ((bloomMode === "shelf" || bloomMode === "screenshots") && isOpen)
 		? 28
 		: hudPulse && !isOpen
 			? HUD_PULSE_RADIUS
-			: pillTargetHeight <= 36
+			: showNotif
+				? notifExpanded
+					? NOTIF_EXPANDED_RADIUS
+					: NOTIF_RADIUS
+				: showShotFlash
+				? SHOT_FLASH_RADIUS
+				: pillTargetHeight <= 36
 				? 10
 				: 18;
 	// Shadow and the edge flares beside the pill.
@@ -3422,7 +3904,7 @@ function App() {
 				<DeviceArtDefs />
 				<motion.div
 					ref={bloomRef}
-					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""}`}
+					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showNotchTabs ? "with-notch-tabs" : ""}`}
 					onMouseEnter={() => setIsNotchHovered(true)}
 					onMouseLeave={() => setIsNotchHovered(false)}
 					onWheel={handleWheel}
@@ -3459,14 +3941,27 @@ function App() {
 					onHoverStart={() => {
 						releaseDeferredRef.current = false;
 						if (!agentAlert) setIsHovered(true);
+						// Hovering brings back the notification the dot stands for.
+						if (!agentAlert && !isOpen && unreadNotif && !notif) {
+							notifHoveredRef.current = true;
+							setNotif(unreadNotif);
+						}
 						// Hovering the shelf cancels its post-drop auto-close.
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
 					onHoverEnd={releaseNotchHover}
 					style={{ originY: 0 }}
 					transition={{
-						width: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 400, damping: 31 },
-						height: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 450, damping: 29 },
+						width: hudPulse
+							? HUD_SPRING
+							: showNotif || showShotFlash
+								? NOTIF_SPRING
+								: { type: "spring", stiffness: 400, damping: 31 },
+						height: hudPulse
+							? HUD_SPRING
+							: showNotif || showShotFlash
+								? NOTIF_SPRING
+								: { type: "spring", stiffness: 450, damping: 29 },
 						y: hudPulse
 							? HUD_SPRING
 							: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
@@ -3800,7 +4295,7 @@ function App() {
 											style={{ width: "100%" }}
 										>
 											<div
-												className={`main-row${showHudInNotch ? " hud-active" : ""}`}
+												className={`main-row${notchLayerActive ? " hud-active" : ""}`}
 												// Compact activities yield the entire normal row as soon as a panel opens.
 												style={
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
@@ -3833,15 +4328,187 @@ function App() {
 															<span className="notch-hud-value">{hudLevel}%</span>
 														</motion.div>
 													)}
+													{showShotFlash && shotFlash && (
+														<motion.div
+															key="screenshot-flash"
+															initial={{ opacity: 0 }}
+															animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.05 } }}
+															exit={{ opacity: 0, transition: { duration: 0.12 } }}
+															className="notch-shot notch-hud-layer"
+															onClick={(e) => {
+																e.stopPropagation();
+																openShotsSection();
+															}}
+														>
+															<motion.span
+																className="notch-shot-thumb"
+																initial={{ scale: 0.6 }}
+																animate={{ scale: 1 }}
+																transition={NOTIF_SPRING}
+															>
+																{shotThumbs[shotFlash.path]?.thumb && (
+																	<img src={shotThumbs[shotFlash.path]?.thumb ?? ""} alt="" draggable={false} />
+																)}
+															</motion.span>
+															<span className="notch-shot-text">
+																<span className="notch-shot-title">{t("screenshots.saved")}</span>
+																<span className="notch-shot-meta">{shotFlashMeta}</span>
+															</span>
+															<button
+																type="button"
+																className="shelf-round-button"
+																title={shotCopied === shotFlash.path ? t("screenshots.copied") : t("screenshots.copy")}
+																aria-label={t("screenshots.copy")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	copyShot(shotFlash.path);
+																}}
+															>
+																{shotCopied === shotFlash.path ? (
+																	<Check size={16} strokeWidth={2.4} />
+																) : (
+																	<Copy size={15} strokeWidth={2} />
+																)}
+															</button>
+															<button
+																type="button"
+																className="shelf-round-button"
+																title={t("screenshots.tab")}
+																aria-label={t("screenshots.tab")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	openShotsSection();
+																}}
+															>
+																<Camera size={16} strokeWidth={2} />
+															</button>
+														</motion.div>
+													)}
+													{showNotif && notif && (
+														<motion.div
+															key="notification-view"
+															initial={{ opacity: 0 }}
+															animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.05 } }}
+															exit={{ opacity: 0, transition: { duration: 0.12 } }}
+															className="notch-notification notch-hud-layer"
+															// Always the expanded height (the pill clips it), so nothing moves when it grows.
+															style={{ height: NOTIF_EXPANDED_HEIGHT }}
+															onClick={(e) => {
+																e.stopPropagation();
+																openNotifApp(notif);
+															}}
+														>
+															<div className="notch-notification-head">
+																<motion.span
+																	className="notch-notification-avatar"
+																	style={{ background: notifAvatarColor(notif.app_id) }}
+																	initial={false}
+																	animate={{ scale: notifExpanded ? 1.08 : 1 }}
+																	transition={NOTIF_SPRING}
+																>
+																	{isWhatsApp(notif.app_id) ? (
+																		<MessageCircle size={18} strokeWidth={2.2} />
+																	) : (
+																		notif.app_name.charAt(0).toUpperCase() || "?"
+																	)}
+																</motion.span>
+																<div className="notch-notification-text">
+																	<div className="notch-notification-title-row">
+																		<span className="notch-notification-title">{notif.title}</span>
+																		<span className="notch-notification-meta">
+																			{notif.app_name} · {notifTimeLabel(notif)}
+																		</span>
+																	</div>
+																	{notif.body && (
+																		<motion.span
+																			className="notch-notification-preview"
+																			initial={false}
+																			animate={
+																				notifExpanded ? { opacity: 0, height: 0 } : { opacity: 1, height: "auto" }
+																			}
+																			transition={{ duration: notifExpanded ? 0.12 : 0.2 }}
+																		>
+																			{notif.body}
+																		</motion.span>
+																	)}
+																</div>
+															</div>
+															{/* The whole message, then the actions, glide in once the pill grows. */}
+															<AnimatePresence>
+																{notifExpanded && notif.body && (
+																	<motion.p
+																		key="notification-body"
+																		className="notch-notification-body"
+																		initial={{ opacity: 0, y: -6 }}
+																		animate={{
+																			opacity: 1,
+																			y: 0,
+																			transition: {
+																				opacity: { duration: 0.28, delay: 0.14 },
+																				y: { ...NOTIF_SPRING, delay: 0.14 }
+																			}
+																		}}
+																		exit={{ opacity: 0, y: -6, transition: { duration: 0.1 } }}
+																	>
+																		{notif.body}
+																	</motion.p>
+																)}
+																{notifExpanded && (
+																	<motion.div
+																		key="notification-actions"
+																		className="notch-notification-actions"
+																		initial={{ opacity: 0, y: 8, scale: 0.96 }}
+																		animate={{
+																			opacity: 1,
+																			y: 0,
+																			scale: 1,
+																			transition: {
+																				opacity: { duration: 0.25, delay: 0.24 },
+																				default: { ...NOTIF_SPRING, delay: 0.24 }
+																			}
+																		}}
+																		exit={{ opacity: 0, y: 8, transition: { duration: 0.1 } }}
+																	>
+																		<button
+																			type="button"
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				dismissNotif();
+																			}}
+																		>
+																			{t("notch.notification.dismiss")}
+																		</button>
+																		<button
+																			type="button"
+																			className="primary"
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				openNotifApp(notif);
+																			}}
+																		>
+																			{t("notch.notification.open")}
+																		</button>
+																	</motion.div>
+																)}
+															</AnimatePresence>
+														</motion.div>
+													)}
 												</AnimatePresence>
+												{unreadNotif && !notchLayerActive && !isOpen && (
+													<span
+														className="notch-unread-dot"
+														role="status"
+														aria-label={t("notch.notification.unread")}
+													/>
+												)}
 												{/* The normal row returns only once the notch has shrunk back from the
 												    HUD, and fades in rather than popping up mid-resize. */}
 												<motion.div
 													className="main-row-content"
 													initial={false}
-													animate={{ opacity: showHudInNotch ? 0 : 1 }}
+													animate={{ opacity: notchLayerActive ? 0 : 1 }}
 													transition={
-														showHudInNotch ? { duration: 0 } : { duration: 0.25, delay: HUD_ROW_RETURN_DELAY_S }
+														notchLayerActive ? { duration: 0 } : { duration: 0.25, delay: HUD_ROW_RETURN_DELAY_S }
 													}
 												>
 													<AnimatePresence mode="wait">
@@ -3925,6 +4592,28 @@ function App() {
 																			{statusWidgets.left.map(renderStatusWidget)}
 																		</motion.div>
 																	) : null}
+																	<AnimatePresence>
+																		{showShelfInPill && (
+																			<motion.button
+																				key="shelf-count"
+																				type="button"
+																				className="pill-shelf-count"
+																				initial={{ opacity: 0, scale: 0.6 }}
+																				animate={{ opacity: 1, scale: 1 }}
+																				exit={{ opacity: 0, scale: 0.6 }}
+																				transition={{ type: "spring", stiffness: 500, damping: 32 }}
+																				aria-label={tCount("ui.app.openShelfCount", shelfItems.length)}
+																				title={tCount("ui.app.openShelfCount", shelfItems.length)}
+																				onClick={(e) => {
+																					e.stopPropagation();
+																					openNotch("shelf");
+																				}}
+																			>
+																				<Inbox size={14} strokeWidth={2.2} />
+																				<span>{shelfItems.length}</span>
+																			</motion.button>
+																		)}
+																	</AnimatePresence>
 																</div>
 
 																{/* Center - Time (always visible) */}
@@ -4717,11 +5406,105 @@ function App() {
 									)}
 								</AnimatePresence>
 
-								{/* Shelf Panel */}
+								{/* Screenshots: the newest files of the Windows Screenshots folder */}
+								<AnimatePresence>
+									{bloomMode === "screenshots" && (
+										<motion.div
+											className="shots-content"
+											onClick={(e) => e.stopPropagation()}
+											onWheel={(e) => {
+												// The wheel scrolls the row instead of switching sections.
+												e.stopPropagation();
+												const grid = e.currentTarget.querySelector(".shots-grid");
+												if (grid && Math.abs(e.deltaY) > Math.abs(e.deltaX)) grid.scrollLeft += e.deltaY;
+											}}
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											transition={{ type: "spring", stiffness: 400, damping: 30 }}
+										>
+											{screenshots.length === 0 ? (
+												<div className="shots-empty">
+													<span className="shots-empty-title">{t("screenshots.empty")}</span>
+													<span>{t("screenshots.emptyHint")}</span>
+												</div>
+											) : (
+												<div className="shots-grid">
+													{screenshots.map((shot) => {
+														const thumb = shotThumbs[shot.path]?.thumb;
+														const isNew = shot.modified_ms > shotsNewSince;
+														return (
+															<div
+																key={shot.path}
+																className={`shot-tile${isNew ? " is-new" : ""}`}
+																title={shot.path.split(/[\\/]/).pop()}
+																onPointerDown={(e) => handleShotPointerDown(e, shot.path)}
+																onPointerMove={handleShotPointerMove}
+																onPointerUp={() => handleShotPointerUp(shot.path)}
+																onPointerCancel={() => {
+																	shotPointerRef.current = null;
+																}}
+															>
+																<div className="shot-tile-preview">
+																	{thumb && <img src={thumb} alt="" draggable={false} />}
+																	{isNew && <span className="shot-tile-new">{t("screenshots.new")}</span>}
+																	<div className="shot-tile-actions">
+																		<button
+																			type="button"
+																			title={shotCopied === shot.path ? t("screenshots.copied") : t("screenshots.copy")}
+																			aria-label={t("screenshots.copy")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				copyShot(shot.path);
+																			}}
+																		>
+																			{shotCopied === shot.path ? (
+																				<Check size={13} strokeWidth={2.4} />
+																			) : (
+																				<Copy size={13} strokeWidth={2.2} />
+																			)}
+																		</button>
+																		<button
+																			type="button"
+																			title={t("screenshots.editInPaint")}
+																			aria-label={t("screenshots.editInPaint")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				openShotIn(shot.path, "paint");
+																			}}
+																		>
+																			<Brush size={13} strokeWidth={2.2} />
+																		</button>
+																		<button
+																			type="button"
+																			title={t("screenshots.openInSnippingTool")}
+																			aria-label={t("screenshots.openInSnippingTool")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				openShotIn(shot.path, "snipping");
+																			}}
+																		>
+																			<Scissors size={13} strokeWidth={2.2} />
+																		</button>
+																	</div>
+																</div>
+																<span className="shot-tile-time">
+																	{shotTimeLabel(shot.modified_ms, Date.now(), getLocale())}
+																</span>
+															</div>
+														);
+													})}
+												</div>
+											)}
+										</motion.div>
+									)}
+								</AnimatePresence>
+
+								{/* Shelf Panel: files and text waiting in the notch */}
 								<AnimatePresence>
 									{bloomMode === "shelf" && (
 										<motion.div
-											className="shelf-content"
+											className={`shelf-content${shelfSelecting ? " selecting" : ""}`}
 											onClick={(e) => e.stopPropagation()}
 											onWheel={handleShelfWheel}
 											initial={{ opacity: 0 }}
@@ -4743,6 +5526,7 @@ function App() {
 														{shelfItems.map((item) => {
 															const preview = item.path ? shelfThumbs[item.path] : undefined;
 															const thumb = preview?.thumb;
+															const selected = shelfSelected.has(item.id);
 															return (
 																<motion.div
 																	key={item.id}
@@ -4764,10 +5548,8 @@ function App() {
 																		damping: 38,
 																		mass: 0.7
 																	}}
-																	className={`shelf-tile ${item.type === "text" || (!thumb && preview?.text) ? "is-text" : ""}`}
-																	title={
-																		item.type === "text" ? item.text?.slice(0, 1000) : item.path
-																	}
+																	className={`shelf-tile${item.type === "text" || (!thumb && preview?.text) ? " is-text" : ""}${selected ? " selected" : ""}`}
+																	title={item.type === "text" ? item.text?.slice(0, 1000) : item.path}
 																	onPointerDown={(e) => handleShelfPointerDown(e, item)}
 																	onPointerMove={(e) => handleShelfPointerMove(e, item)}
 																	onClick={(e) => handleShelfTileClick(e, item)}
@@ -4775,11 +5557,7 @@ function App() {
 																	<div className="shelf-tile-preview">
 																		{item.type === "text" ? (
 																			<div className="shelf-tile-text">
-																				<Type
-																					size={11}
-																					strokeWidth={2}
-																					className="shelf-tile-text-icon"
-																				/>
+																				<Type size={11} strokeWidth={2} className="shelf-tile-text-icon" />
 																				<span className="shelf-tile-text-body">{item.text}</span>
 																			</div>
 																		) : !thumb && preview?.text ? (
@@ -4794,20 +5572,14 @@ function App() {
 																				/>
 																				<span className="shelf-tile-text-body">{preview.text}</span>
 																			</div>
+																		) : thumb ? (
+																			<img src={thumb} alt="" draggable={false} />
 																		) : (
-																			<>
-																				<div className="shelf-tile-placeholder">
-																					{preview && !thumb ? (
-																						<ShelfTypeIcon
-																							name={item.name}
-																							folder={preview.folder}
-																						/>
-																					) : null}
-																				</div>
-																				{thumb ? (
-																					<img src={thumb} alt="" draggable={false} />
+																			<div className="shelf-tile-placeholder">
+																				{preview ? (
+																					<ShelfTypeIcon name={item.name} folder={preview.folder} size={34} />
 																				) : null}
-																			</>
+																			</div>
 																		)}
 																	</div>
 																	<span className="shelf-tile-name">
@@ -4817,20 +5589,86 @@ function App() {
 																				})
 																			: item.name}
 																	</span>
-																	<button
-																		className="shelf-tile-remove"
-																		title={t("ui.app.removeFromShelf")}
-																		onClick={(e) => {
-																			e.stopPropagation();
-																			removeShelfItem(item.id);
-																		}}
-																	>
-																		<X size={11} strokeWidth={2.5} />
-																	</button>
+																	<span className="shelf-tile-meta">{shelfItemMeta(item, preview)}</span>
+																	{shelfSelecting ? (
+																		<span className="shelf-tile-check" aria-hidden="true">
+																			{selected && <Check size={12} strokeWidth={3} />}
+																		</span>
+																	) : (
+																		<button
+																			className="shelf-tile-remove"
+																			title={t("ui.app.removeFromShelf")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				removeShelfItem(item.id);
+																			}}
+																		>
+																			<X size={11} strokeWidth={2.5} />
+																		</button>
+																	)}
 																</motion.div>
 															);
 														})}
 													</AnimatePresence>
+												</div>
+											)}
+											{shelfSelecting && shelfItems.length > 0 && (
+												<div className="shelf-actions">
+													<span className="shelf-actions-info">
+														{tCount("shelf.selectedCount", shelfSelected.size)}
+													</span>
+													<button
+														type="button"
+														className="shelf-action"
+														disabled={shelfBusy}
+														onClick={zipSelectedShelfItems}
+													>
+														<FileArchive size={14} strokeWidth={2} />
+														{t("shelf.zip")}
+													</button>
+													<div className="shelf-convert">
+														<button
+															type="button"
+															className="shelf-action"
+															disabled={shelfBusy}
+															aria-expanded={shelfConvertOpen}
+															onClick={() => setShelfConvertOpen((open) => !open)}
+														>
+															<ArrowLeftRight size={14} strokeWidth={2} />
+															{t("shelf.convert")}
+														</button>
+														{shelfConvertOpen && (
+															<div className="shelf-convert-menu" role="menu">
+																{SHELF_CONVERT_TARGETS.map((target) => (
+																	<button
+																		key={target}
+																		type="button"
+																		role="menuitem"
+																		onClick={() => convertSelectedShelfItems(target)}
+																	>
+																		{shelfConvertLabel(target)}
+																	</button>
+																))}
+															</div>
+														)}
+													</div>
+													<button
+														type="button"
+														className="shelf-action primary"
+														title={t("shelf.dragOutHint")}
+														onPointerDown={(e) => {
+															if (e.button !== 0) return;
+															e.stopPropagation();
+															if (selectedShelfPaths.length === 0) {
+																showShelfNotice(t("shelf.selectFilesFirst"));
+																return;
+															}
+															dragShelfPaths(selectedShelfPaths);
+														}}
+													>
+														<Hand size={14} strokeWidth={2} />
+														{t("shelf.dragOut")}
+													</button>
 												</div>
 											)}
 										</motion.div>
@@ -4839,11 +5677,138 @@ function App() {
 							</motion.div>
 						)}
 					</AnimatePresence>
+					<AnimatePresence>
+						{/* The open notch's second row: its sections in the middle, and the
+						    file tray's own buttons beside them while it is shown. */}
+						{showNotchTabs && (
+							<motion.div
+								key="notch-tab-row"
+								className="notch-tab-row"
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1, transition: { duration: 0.15 } }}
+								exit={{ opacity: 0, transition: { duration: 0.1 } }}
+								onClick={(e) => e.stopPropagation()}
+							>
+								<div className="notch-top-side">
+									{bloomMode === "screenshots" && (
+										<button
+											type="button"
+											className="shelf-round-button"
+											title={t("screenshots.openFolder")}
+											aria-label={t("screenshots.openFolder")}
+											onClick={() => invoke("open_screenshots_folder").catch(console.error)}
+										>
+											<FolderOpen size={16} strokeWidth={2} />
+										</button>
+									)}
+									{bloomMode === "shelf" && (
+										<button
+											type="button"
+											className={`shelf-round-button${shelfSelecting ? " active" : ""}`}
+											title={t("shelf.select")}
+											aria-label={t("shelf.select")}
+											aria-pressed={shelfSelecting}
+											onClick={toggleShelfSelecting}
+										>
+											<CircleCheck size={17} strokeWidth={2} />
+										</button>
+									)}
+								</div>
+								<div className="notch-tabs-bar" role="tablist" aria-label={t("notch.tabs.label")}>
+									{NOTCH_PANELS.filter(panelAvailable).map((panel) => {
+										const Icon = NOTCH_TAB_ICONS[panel];
+										const label = notchTabLabel(panel);
+										return (
+											<button
+												key={panel}
+												type="button"
+												role="tab"
+												aria-selected={bloomMode === panel}
+												className={`notch-tab${bloomMode === panel ? " active" : ""}`}
+												title={label}
+												aria-label={label}
+												onClick={() => setBloomMode(panel)}
+											>
+												<Icon size={16} strokeWidth={2} />
+											</button>
+										);
+									})}
+									<span className="notch-tabs-divider" />
+									<button
+										type="button"
+										role="tab"
+										aria-selected={bloomMode === "shelf"}
+										className={`notch-tab${bloomMode === "shelf" ? " active" : ""}`}
+										title={t("notch.tabs.files")}
+										aria-label={t("notch.tabs.files")}
+										onClick={() => setBloomMode("shelf")}
+									>
+										<Inbox size={16} strokeWidth={2} />
+										{shelfItems.length > 0 && <span className="notch-tab-count">{shelfItems.length}</span>}
+									</button>
+									{settingsScreenshotsEnabled && (
+										<button
+											type="button"
+											role="tab"
+											aria-selected={bloomMode === "screenshots"}
+											className={`notch-tab${bloomMode === "screenshots" ? " active" : ""}`}
+											title={t("screenshots.tab")}
+											aria-label={t("screenshots.tab")}
+											onClick={() => setBloomMode("screenshots")}
+										>
+											<Camera size={16} strokeWidth={2} />
+											{unseenShots > 0 && <span className="notch-tab-count">{unseenShots}</span>}
+										</button>
+									)}
+								</div>
+								<div className="notch-top-side right">
+									{bloomMode === "screenshots" && (
+										<button
+											type="button"
+											className="shelf-round-button"
+											title={t("screenshots.snip")}
+											aria-label={t("screenshots.snip")}
+											onClick={startScreenSnip}
+										>
+											<Crop size={16} strokeWidth={2} />
+										</button>
+									)}
+									{bloomMode === "shelf" && (
+										<>
+											{/* A drag handle: press and pull to take every file at once. */}
+											<button
+												type="button"
+												className="shelf-round-button"
+												title={t("shelf.dragAll")}
+												aria-label={t("shelf.dragAll")}
+												onPointerDown={(e) => {
+													if (e.button !== 0) return;
+													e.stopPropagation();
+													dragShelfPaths(allShelfPaths);
+												}}
+											>
+												<ShoppingBasket size={17} strokeWidth={2} />
+											</button>
+											<button
+												type="button"
+												className="shelf-round-button"
+												title={t("shelf.clear")}
+												aria-label={t("shelf.clear")}
+												onClick={clearShelf}
+											>
+												<Trash size={16} strokeWidth={2} />
+											</button>
+										</>
+									)}
+								</div>
+							</motion.div>
+						)}
+					</AnimatePresence>
 				</motion.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 					{visibleUnread.length > 0 && !agentSessionsExpanded && !isOpen && isVisible && !isHidden && (
 						<motion.button ref={agentBubbleRef} type="button" className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
-							style={{ right: "50%", marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8) }}
+							style={{ right: "50%", marginRight: getDynamicWidth() / 2 + 8 }}
 							initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
 							onAnimationComplete={() => reportNotchRect.current()}
 							aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
@@ -4853,38 +5818,6 @@ function App() {
 								agentAlerts.focus(visibleUnread[0]);
 							}}>
 							<AgentLogo agent={visibleUnread[0].agent} /><span>{visibleUnread.length}</span>
-						</motion.button>
-					)}
-				</AnimatePresence>
-				{/* The shelf's items, as a bubble on the left of the collapsed pill */}
-				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
-					{showShelfBubble && (
-						<motion.button
-							key="shelf-bubble"
-							ref={shelfBubbleRef}
-							type="button"
-							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
-							aria-label={tCount("ui.app.openShelfCount", shelfItems.length)}
-							// Anchored at the pill's centre, offset past its left edge.
-							style={{ right: "50%" }}
-							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
-							animate={{ opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }}
-							exit={{ opacity: 0, scale: 0.4, x: 28 }}
-							transition={{
-								type: "spring",
-								stiffness: 400,
-								damping: 31,
-								opacity: { duration: 0.15 }
-							}}
-							onAnimationComplete={() => reportNotchRect.current()}
-							onClick={(e) => {
-								e.stopPropagation();
-								setIsHovered(true);
-								openNotch("shelf");
-							}}
-						>
-							<Inbox size={12} strokeWidth={2.4} />
-							<span>{shelfItems.length}</span>
 						</motion.button>
 					)}
 				</AnimatePresence>

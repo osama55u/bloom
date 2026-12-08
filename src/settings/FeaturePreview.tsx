@@ -228,7 +228,7 @@ function NotchPreview({
 				transition={{ type: "spring", stiffness: 450, damping: 32 }}
 				onClick={isMusic && !musicOpen ? () => setMusicOpen(true) : undefined}
 			>
-				<EdgeSurface edge="top" flares />
+				<EdgeSurface edge="top" flares flareShape="tight" />
 				{isMusic && musicOpen ? (
 					<PreviewMediaPlayer
 						layout={previewLayout}

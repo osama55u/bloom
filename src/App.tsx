@@ -3193,7 +3193,7 @@ function App() {
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 
-		let w = 140 - clock24hTrim;
+		let w = 180 - clock24hTrim;
 		if (isMusicMode) {
 			if (settingsVisualizerEnabled && isPlaying) w += 30;
 			if (settingsAlbumArtEnabled) w += 30;
@@ -3267,6 +3267,9 @@ function App() {
 				? 39.1
 				: 30.6;
 	const pillTargetHeight = !isReady ? 34 : getDynamicHeight();
+	// Laptop-notch corners while the pill is a single row; panels keep their
+	// rounder corners, which their clipped content is drawn to match.
+	const notchBottomRadius = isCalendarMode ? 28 : pillTargetHeight <= 36 ? 10 : 18;
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
 		window.innerWidth,
@@ -3343,8 +3346,8 @@ function App() {
 						scaleY: 1,
 						borderTopLeftRadius: isImpacted ? 0 : 18,
 						borderTopRightRadius: isImpacted ? 0 : 18,
-						borderBottomLeftRadius: isCalendarMode ? 28 : 18,
-						borderBottomRightRadius: isCalendarMode ? 28 : 18,
+						borderBottomLeftRadius: notchBottomRadius,
+						borderBottomRightRadius: notchBottomRadius,
 						filter: isVisible ? "blur(0px)" : "blur(8px)",
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
@@ -3375,6 +3378,7 @@ function App() {
 					<EdgeSurface
 						edge="top"
 						flares={isImpacted}
+						flareShape="tight"
 						reflective={edgeShineEnabled}
 						resolutionScale={scale}
 					/>

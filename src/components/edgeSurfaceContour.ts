@@ -1,5 +1,14 @@
 export type CornerRadius = readonly [number, number];
 
+/** "soft" eases over the full 13px flare box; "tight" is a small circular fillet. */
+export type FlareShape = "soft" | "tight";
+
+/** Radius of a tight flare; keep in sync with `.edge-surface--tight-flares` in EdgeSurface.css. */
+export const TIGHT_FLARE_RADIUS = 8;
+
+/** Cubic handle length that approximates a quarter circle. */
+const CIRCLE_HANDLE = 0.5523;
+
 /** Computed radii can be elliptical percentages during Motion layout projection. */
 export function resolveCornerRadius(value: string, width: number, height: number): CornerRadius {
 	const [horizontal = "0", vertical = horizontal] = value.trim().split(/\s+/);
@@ -14,7 +23,8 @@ export function edgeSurfaceContour(
 	height: number,
 	radii: readonly CornerRadius[],
 	edge: "top" | "bottom",
-	flares: boolean
+	flares: boolean,
+	flareShape: FlareShape = "soft"
 ): string {
 	const bottom = edge === "bottom";
 	const left = 13;
@@ -33,9 +43,21 @@ export function edgeSurfaceContour(
 			` L ${right} ${height - rr[1]} A ${rr[0]} ${rr[1]} 0 0 1 ${right - rr[0]} ${height} L ${left + rl[0]} ${height} A ${rl[0]} ${rl[1]} 0 0 1 ${left} ${height - rl[1]} Z`
 		);
 	}
-	let path = flares ? "M 0 0 C 10 0 13 3 13 13" : `M ${left} 0`;
+	// Tight flares are a small circular fillet (like a laptop camera notch)
+	// that ends 13px down the side; soft flares ease over the whole 13px.
+	const fr = TIGHT_FLARE_RADIUS;
+	const k = CIRCLE_HANDLE * fr;
+	let path = !flares
+		? `M ${left} 0`
+		: flareShape === "tight"
+			? `M ${left - fr} 0 C ${left - fr + k} 0 ${left} ${fr - k} ${left} ${fr}`
+			: "M 0 0 C 10 0 13 3 13 13";
 	path += ` L ${left} ${height - rl[1]} A ${rl[0]} ${rl[1]} 0 0 0 ${left + rl[0]} ${height}`;
 	path += ` L ${right - rr[0]} ${height} A ${rr[0]} ${rr[1]} 0 0 0 ${right} ${height - rr[1]}`;
-	path += flares ? ` L ${right} 13 C ${right} 3 ${width - 10} 0 ${width} 0` : ` L ${right} 0`;
+	path += !flares
+		? ` L ${right} 0`
+		: flareShape === "tight"
+			? ` L ${right} ${fr} C ${right} ${fr - k} ${right + fr - k} 0 ${right + fr} 0`
+			: ` L ${right} 13 C ${right} 3 ${width - 10} 0 ${width} 0`;
 	return path;
 }

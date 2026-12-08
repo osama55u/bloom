@@ -152,6 +152,8 @@
 		"overlays": {
 			"hudInNotch": "Show in Notch",
 			"hudInNotchDesc": "Volume and brightness changes appear in the notch instead of the screen edge",
+			"notificationsInNotch": "Notifications in Notch",
+			"notificationsInNotchDesc": "Windows notifications, like WhatsApp messages, also appear in the notch",
 			"volume": "Volume HUD",
 			"volumeDesc": "Bloom volume overlay",
 			"volumeEdge": "Show on Edge Hover",
@@ -239,6 +241,12 @@
 		}
 	},
 	"notch": {
+		"notification": {
+			"open": "Open",
+			"dismiss": "Dismiss",
+			"now": "now",
+			"unread": "Unread notification"
+		},
 		"status": {
 			"weatherTooltip": "{{condition}} — {{city}}",
 			"cpuUsage": "CPU Usage",

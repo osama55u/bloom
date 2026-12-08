@@ -146,6 +146,140 @@ img {
 	background: var(--bloom-text, white);
 }
 
+/* A Windows notification (bloom-notifications-in-notch): icon, sender and a
+   preview on arrival; the whole message and actions while hovered. */
+.notch-notification {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: 10px;
+	/* 14 + 36px head + 14 fills the 64px arrival pill exactly. */
+	padding: 14px 18px;
+	box-sizing: border-box;
+	color: var(--bloom-text, white);
+	text-align: left;
+	cursor: pointer;
+}
+
+.notch-notification-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.notch-notification-avatar {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	color: white;
+	font-size: 16px;
+	font-weight: 700;
+}
+
+.notch-notification-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.notch-notification-title-row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.notch-notification-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.notch-notification-meta {
+	flex-shrink: 0;
+	font-size: 11px;
+	opacity: 0.55;
+}
+
+.notch-notification-preview {
+	display: block;
+	overflow: hidden;
+	font-size: 13px;
+	opacity: 0.75;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.notch-notification-body {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 18px;
+	opacity: 0.85;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+}
+
+.notch-notification-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: auto;
+}
+
+.notch-notification-actions button {
+	padding: 6px 14px;
+	border: none;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--bloom-text, white);
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+	cursor: pointer;
+}
+
+.notch-notification-actions button:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.notch-notification-actions button.primary {
+	color: #06260f;
+	background: #32d74b;
+}
+
+.notch-notification-actions button.primary:hover {
+	background: #4ae062;
+}
+
+/* A notification not yet opened or dismissed; hovering the notch shows it. */
+.notch-unread-dot {
+	position: absolute;
+	top: 50%;
+	right: 14px;
+	z-index: 2;
+	width: 7px;
+	height: 7px;
+	margin-top: -3.5px;
+	border-radius: 50%;
+	background: #32d74b;
+	pointer-events: none;
+}
+
 .notch-hud-value {
 	min-width: 42px;
 	text-align: right;

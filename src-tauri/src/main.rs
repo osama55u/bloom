@@ -9,6 +9,7 @@ mod diagnostics;
 mod dock_extras;
 mod i18n;
 mod jack;
+mod notifications;
 mod onboarding;
 mod services;
 mod settings_window;
@@ -122,6 +123,7 @@ fn main() {
             agent_alerts::configure_agent_alert,
             agent_alerts::test_agent_alert,
             agent_alerts::agent_alerts_quiet,
+            notifications::open_notification_app,
             hide_native_osd,
             open_settings_window,
             close_settings_window,
@@ -408,6 +410,7 @@ fn main() {
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
+            notifications::setup_notification_worker(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

@@ -199,6 +199,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.overlays.hudInNotch` | Show in Notch |
 | `settings.overlays.hudInNotchDesc` | Volume and brightness changes appear in the notch instead of the screen edge |
+| `settings.overlays.notificationsInNotch` | Notifications in Notch |
+| `settings.overlays.notificationsInNotchDesc` | Windows notifications, like WhatsApp messages, also appear in the notch |
 | `settings.overlays.volume` | Volume HUD |
 | `settings.overlays.volumeDesc` | Bloom volume overlay |
 | `settings.overlays.volumeEdge` | Show on Edge Hover |
@@ -308,6 +310,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `dock.toast.setIconFailed` | Failed to set icon |
 | `dock.toast.actionFailed` | Could not complete this action. |
+
+## Notch → Notification
+
+| Reference key | English text |
+| --- | --- |
+| `notch.notification.open` | Open |
+| `notch.notification.dismiss` | Dismiss |
+| `notch.notification.now` | now |
+| `notch.notification.unread` | Unread notification |
 
 ## Notch → Status
 

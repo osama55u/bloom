@@ -115,6 +115,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-brightness-overlay-enabled` | `"true"` / `"false"` | `"true"` | Show Bloom brightness HUD when brightness changes.                       |
 | `bloom-brightness-edge-enabled`    | `"true"` / `"false"` | `"true"` | Trigger brightness HUD by hovering the right screen edge.                |
 | `bloom-hud-in-notch`               | `"true"` / `"false"` | `"false"` | Show volume and brightness changes in the notch instead of the edge HUD. Follows the volume/brightness overlay toggles; edge hover still opens the edge HUD. |
+| `bloom-notifications-in-notch`     | `"true"` / `"false"` | `"false"` | Mirror new Windows notifications (WhatsApp, mail, ...) into the notch, read from the Windows notification database. Hover shows the whole message; a dot stays until it is opened or dismissed. |
 
 ### Appearance
 

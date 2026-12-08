@@ -363,6 +363,8 @@ function SettingsApp() {
 							toggleVolumeOverlay={settings.toggleVolumeOverlay}
 							hudInNotch={settings.hudInNotch}
 							toggleHudInNotch={settings.toggleHudInNotch}
+							notificationsInNotch={settings.notificationsInNotch}
+							toggleNotificationsInNotch={settings.toggleNotificationsInNotch}
 							volumeEdgeEnabled={settings.volumeEdgeEnabled}
 							toggleVolumeEdge={settings.toggleVolumeEdge}
 							brightnessOverlayEnabled={settings.brightnessOverlayEnabled}

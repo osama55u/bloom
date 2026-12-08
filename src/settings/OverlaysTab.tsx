@@ -1,4 +1,4 @@
-import { Volume2, Sun, ArrowLeftToLine, ArrowRightToLine, PanelTop } from "lucide-react";
+import { Volume2, Sun, ArrowLeftToLine, ArrowRightToLine, PanelTop, MessageSquare } from "lucide-react";
 import { SettingRow } from "./SettingRow";
 import { t, useTranslation } from "../i18n";
 
@@ -13,6 +13,8 @@ interface OverlaysTabProps {
 	toggleBrightnessEdge: () => void;
 	hudInNotch: boolean;
 	toggleHudInNotch: () => void;
+	notificationsInNotch: boolean;
+	toggleNotificationsInNotch: () => void;
 }
 
 export function OverlaysTab({
@@ -25,7 +27,9 @@ export function OverlaysTab({
 	brightnessEdgeEnabled,
 	toggleBrightnessEdge,
 	hudInNotch,
-	toggleHudInNotch
+	toggleHudInNotch,
+	notificationsInNotch,
+	toggleNotificationsInNotch
 }: OverlaysTabProps) {
 	useTranslation();
 
@@ -40,6 +44,21 @@ export function OverlaysTab({
 				>
 					<label className="toggle-switch">
 						<input type="checkbox" checked={hudInNotch} onChange={toggleHudInNotch} />
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					icon={MessageSquare}
+					label={t("settings.overlays.notificationsInNotch")}
+					desc={t("settings.overlays.notificationsInNotchDesc")}
+				>
+					<label className="toggle-switch">
+						<input
+							type="checkbox"
+							checked={notificationsInNotch}
+							onChange={toggleNotificationsInNotch}
+						/>
 						<span className="slider"></span>
 					</label>
 				</SettingRow>

@@ -46,6 +46,37 @@ const HUD_PULSE_RADIUS = 16;
 const HUD_ROW_RETURN_DELAY_S = 0.22;
 /** Snappier than the regular pill springs so the HUD keeps up with key presses. */
 const HUD_SPRING = { type: "spring", stiffness: 900, damping: 55 } as const;
+/** A soft spring with a little overshoot for the notification growing on hover. */
+const NOTIF_SPRING = { type: "spring", stiffness: 380, damping: 24 } as const;
+
+/** A Windows notification mirrored into the notch (`bloom-notifications-in-notch`). */
+type NotchNotification = {
+	id: number;
+	app_id: string;
+	app_name: string;
+	title: string;
+	body: string;
+	arrival_ms: number;
+};
+const NOTIF_SHOW_MS = 4000;
+/** How long the expanded notification stays after the pointer leaves it. */
+const NOTIF_LINGER_MS = 1500;
+const NOTIF_WIDTH = 320;
+const NOTIF_HEIGHT = 64;
+const NOTIF_EXPANDED_WIDTH = 380;
+const NOTIF_EXPANDED_HEIGHT = 172;
+const NOTIF_RADIUS = 16;
+const NOTIF_EXPANDED_RADIUS = 22;
+
+const isWhatsApp = (appId: string) => /whatsapp/i.test(appId);
+
+/** WhatsApp green, else a steady colour per app. */
+function notifAvatarColor(appId: string): string {
+	if (isWhatsApp(appId)) return "#25D366";
+	let hash = 0;
+	for (const ch of appId) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+	return `hsl(${Math.abs(hash) % 360} 55% 45%)`;
+}
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { BluetoothPanel } from "./components/BluetoothPanel";
@@ -81,7 +112,8 @@ import {
 	Volume2,
 	SunDim,
 	SunMedium,
-	Sun
+	Sun,
+	MessageCircle
 } from "lucide-react";
 
 /**
@@ -689,6 +721,17 @@ function App() {
 	const lastHudVolumeRef = useRef<string | null>(null);
 	const lastHudBrightnessRef = useRef<number | null>(null);
 	const showHudPulseRef = useRef<(pulse: HudPulse) => void>(() => {});
+	// Windows notifications shown in the notch (`bloom-notifications-in-notch`).
+	const [notificationsInNotch, setNotificationsInNotch] = useState(
+		() => localStorage.getItem("bloom-notifications-in-notch") === "true"
+	);
+	const notificationsInNotchRef = useRef(notificationsInNotch);
+	notificationsInNotchRef.current = notificationsInNotch;
+	// The notification on screen, and the latest one not yet dealt with (the dot).
+	const [notif, setNotif] = useState<NotchNotification | null>(null);
+	const [unreadNotif, setUnreadNotif] = useState<NotchNotification | null>(null);
+	// Once hovered, a notification leaves soon after the pointer does.
+	const notifHoveredRef = useRef(false);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
 		parseInt(localStorage.getItem("bloom-low-battery-threshold") || "20")
 	);
@@ -972,6 +1015,7 @@ function App() {
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
 		!hudPulse &&
+		!notif &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -1298,6 +1342,7 @@ function App() {
 				if (scaleVal !== null) setScale(parseFloat(scaleVal));
 				setNotchScale(parseScopedScale(getVal(NOTCH_SCALE_KEY)));
 				setHudInNotch(getVal("bloom-hud-in-notch") === "true");
+				setNotificationsInNotch(getVal("bloom-notifications-in-notch") === "true");
 
 				const widgetsVal = getVal("bloom-status-widgets");
 				if (widgetsVal) {
@@ -1377,6 +1422,10 @@ function App() {
 			"bloom-scale": setScale,
 			"bloom-hud-in-notch": {
 				set: (value: unknown) => setHudInNotch(value === true),
+				defaultValue: false
+			},
+			"bloom-notifications-in-notch": {
+				set: (value: unknown) => setNotificationsInNotch(value === true),
 				defaultValue: false
 			},
 			[NOTCH_SCALE_KEY]: {
@@ -2894,6 +2943,59 @@ function App() {
 						? Volume1
 						: Volume2;
 	const showHudInNotch = hudPulse !== null && !isOpen && !agentAlert && !agentAlertOnScreen;
+
+	// Notifications: shown for a few seconds, expanded with actions while
+	// hovered, then a dot until opened or dismissed. The HUD goes first.
+	useEffect(() => {
+		const unlisten = listen<NotchNotification>("notch-notification", (event) => {
+			if (!notificationsInNotchRef.current || isOpenRef.current) return;
+			notifHoveredRef.current = false;
+			setNotif(event.payload);
+			setUnreadNotif(event.payload);
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, []);
+	useEffect(() => {
+		if (!notif) return;
+		if (isHovered) {
+			notifHoveredRef.current = true;
+			return;
+		}
+		const timer = setTimeout(
+			() => setNotif(null),
+			notifHoveredRef.current ? NOTIF_LINGER_MS : NOTIF_SHOW_MS
+		);
+		return () => clearTimeout(timer);
+	}, [notif, isHovered]);
+	useEffect(() => {
+		if (isOpen || !notificationsInNotch) {
+			setNotif(null);
+			setUnreadNotif(null);
+		}
+	}, [isOpen, notificationsInNotch]);
+	const showNotif =
+		notif !== null && !showHudInNotch && !isOpen && !agentAlert && !agentAlertOnScreen;
+	const notifExpanded = showNotif && isHovered;
+	const notchLayerActive = showHudInNotch || showNotif;
+	const dismissNotif = () => {
+		setNotif(null);
+		setUnreadNotif(null);
+	};
+	const openNotifApp = (notification: NotchNotification) => {
+		dismissNotif();
+		invoke("open_notification_app", { appId: notification.app_id }).catch(() => {});
+	};
+	const notifTimeLabel = (notification: NotchNotification) => {
+		const arrival = notification.arrival_ms > 0 ? notification.arrival_ms : Date.now();
+		if (Date.now() - arrival < 60_000) return t("notch.notification.now");
+		return new Date(arrival).toLocaleTimeString(getLocale(), {
+			hour: "numeric",
+			minute: "2-digit",
+			hour12: !timeFormat24h
+		});
+	};
 	const toggleVolumeLevel = () => {
 		handleVolumeChange(
 			displayVolume > 0 ? 0 : isMuted && volume > 0 ? volume : previousVolume.current
@@ -3270,6 +3372,7 @@ function App() {
 				: width;
 		}
 		if (hudPulse && !isOpen) return HUD_PULSE_WIDTH;
+		if (showNotif) return notifExpanded ? NOTIF_EXPANDED_WIDTH : NOTIF_WIDTH;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
 		if (isCalendarMode) return 480;
@@ -3304,6 +3407,7 @@ function App() {
 			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
 		}
 		if (hudPulse && !isOpen) return HUD_PULSE_HEIGHT;
+		if (showNotif) return notifExpanded ? NOTIF_EXPANDED_HEIGHT : NOTIF_HEIGHT;
 		// Announcement card: body is line-clamped, so a fixed size fits both cases.
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) {
 			return announcement.url ? 168 : 148;
@@ -3368,7 +3472,11 @@ function App() {
 		? 28
 		: hudPulse && !isOpen
 			? HUD_PULSE_RADIUS
-			: pillTargetHeight <= 36
+			: showNotif
+				? notifExpanded
+					? NOTIF_EXPANDED_RADIUS
+					: NOTIF_RADIUS
+				: pillTargetHeight <= 36
 				? 10
 				: 18;
 	// Shadow and the edge flares beside the pill.
@@ -3459,14 +3567,27 @@ function App() {
 					onHoverStart={() => {
 						releaseDeferredRef.current = false;
 						if (!agentAlert) setIsHovered(true);
+						// Hovering brings back the notification the dot stands for.
+						if (!agentAlert && !isOpen && unreadNotif && !notif) {
+							notifHoveredRef.current = true;
+							setNotif(unreadNotif);
+						}
 						// Hovering the shelf cancels its post-drop auto-close.
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
 					onHoverEnd={releaseNotchHover}
 					style={{ originY: 0 }}
 					transition={{
-						width: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 400, damping: 31 },
-						height: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 450, damping: 29 },
+						width: hudPulse
+							? HUD_SPRING
+							: showNotif
+								? NOTIF_SPRING
+								: { type: "spring", stiffness: 400, damping: 31 },
+						height: hudPulse
+							? HUD_SPRING
+							: showNotif
+								? NOTIF_SPRING
+								: { type: "spring", stiffness: 450, damping: 29 },
 						y: hudPulse
 							? HUD_SPRING
 							: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
@@ -3800,7 +3921,7 @@ function App() {
 											style={{ width: "100%" }}
 										>
 											<div
-												className={`main-row${showHudInNotch ? " hud-active" : ""}`}
+												className={`main-row${notchLayerActive ? " hud-active" : ""}`}
 												// Compact activities yield the entire normal row as soon as a panel opens.
 												style={
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
@@ -3833,15 +3954,131 @@ function App() {
 															<span className="notch-hud-value">{hudLevel}%</span>
 														</motion.div>
 													)}
+													{showNotif && notif && (
+														<motion.div
+															key="notification-view"
+															initial={{ opacity: 0 }}
+															animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.05 } }}
+															exit={{ opacity: 0, transition: { duration: 0.12 } }}
+															className="notch-notification notch-hud-layer"
+															// Always the expanded height (the pill clips it), so nothing moves when it grows.
+															style={{ height: NOTIF_EXPANDED_HEIGHT }}
+															onClick={(e) => {
+																e.stopPropagation();
+																openNotifApp(notif);
+															}}
+														>
+															<div className="notch-notification-head">
+																<motion.span
+																	className="notch-notification-avatar"
+																	style={{ background: notifAvatarColor(notif.app_id) }}
+																	initial={false}
+																	animate={{ scale: notifExpanded ? 1.08 : 1 }}
+																	transition={NOTIF_SPRING}
+																>
+																	{isWhatsApp(notif.app_id) ? (
+																		<MessageCircle size={18} strokeWidth={2.2} />
+																	) : (
+																		notif.app_name.charAt(0).toUpperCase() || "?"
+																	)}
+																</motion.span>
+																<div className="notch-notification-text">
+																	<div className="notch-notification-title-row">
+																		<span className="notch-notification-title">{notif.title}</span>
+																		<span className="notch-notification-meta">
+																			{notif.app_name} · {notifTimeLabel(notif)}
+																		</span>
+																	</div>
+																	{notif.body && (
+																		<motion.span
+																			className="notch-notification-preview"
+																			initial={false}
+																			animate={
+																				notifExpanded ? { opacity: 0, height: 0 } : { opacity: 1, height: "auto" }
+																			}
+																			transition={{ duration: notifExpanded ? 0.12 : 0.2 }}
+																		>
+																			{notif.body}
+																		</motion.span>
+																	)}
+																</div>
+															</div>
+															{/* The whole message, then the actions, glide in once the pill grows. */}
+															<AnimatePresence>
+																{notifExpanded && notif.body && (
+																	<motion.p
+																		key="notification-body"
+																		className="notch-notification-body"
+																		initial={{ opacity: 0, y: -6 }}
+																		animate={{
+																			opacity: 1,
+																			y: 0,
+																			transition: {
+																				opacity: { duration: 0.28, delay: 0.14 },
+																				y: { ...NOTIF_SPRING, delay: 0.14 }
+																			}
+																		}}
+																		exit={{ opacity: 0, y: -6, transition: { duration: 0.1 } }}
+																	>
+																		{notif.body}
+																	</motion.p>
+																)}
+																{notifExpanded && (
+																	<motion.div
+																		key="notification-actions"
+																		className="notch-notification-actions"
+																		initial={{ opacity: 0, y: 8, scale: 0.96 }}
+																		animate={{
+																			opacity: 1,
+																			y: 0,
+																			scale: 1,
+																			transition: {
+																				opacity: { duration: 0.25, delay: 0.24 },
+																				default: { ...NOTIF_SPRING, delay: 0.24 }
+																			}
+																		}}
+																		exit={{ opacity: 0, y: 8, transition: { duration: 0.1 } }}
+																	>
+																		<button
+																			type="button"
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				dismissNotif();
+																			}}
+																		>
+																			{t("notch.notification.dismiss")}
+																		</button>
+																		<button
+																			type="button"
+																			className="primary"
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				openNotifApp(notif);
+																			}}
+																		>
+																			{t("notch.notification.open")}
+																		</button>
+																	</motion.div>
+																)}
+															</AnimatePresence>
+														</motion.div>
+													)}
 												</AnimatePresence>
+												{unreadNotif && !notchLayerActive && !isOpen && (
+													<span
+														className="notch-unread-dot"
+														role="status"
+														aria-label={t("notch.notification.unread")}
+													/>
+												)}
 												{/* The normal row returns only once the notch has shrunk back from the
 												    HUD, and fades in rather than popping up mid-resize. */}
 												<motion.div
 													className="main-row-content"
 													initial={false}
-													animate={{ opacity: showHudInNotch ? 0 : 1 }}
+													animate={{ opacity: notchLayerActive ? 0 : 1 }}
 													transition={
-														showHudInNotch ? { duration: 0 } : { duration: 0.25, delay: HUD_ROW_RETURN_DELAY_S }
+														notchLayerActive ? { duration: 0 } : { duration: 0.25, delay: HUD_ROW_RETURN_DELAY_S }
 													}
 												>
 													<AnimatePresence mode="wait">

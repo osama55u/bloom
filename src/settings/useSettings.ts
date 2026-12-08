@@ -86,6 +86,9 @@ export function useSettings() {
 	const [hudInNotch, setHudInNotch] = useState(
 		() => localStorage.getItem("bloom-hud-in-notch") === "true"
 	);
+	const [notificationsInNotch, setNotificationsInNotch] = useState(
+		() => localStorage.getItem("bloom-notifications-in-notch") === "true"
+	);
 	const [volumeEdgeEnabled, setVolumeEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-volume-edge-enabled") !== "false"
 	);
@@ -265,6 +268,7 @@ export function useSettings() {
 			apply(getVal("bloom-shelf-persist"), setShelfPersist, readBool);
 			apply(getVal("bloom-volume-overlay-enabled"), setVolumeOverlayEnabled, readBool);
 			apply(getVal("bloom-hud-in-notch"), setHudInNotch, readBool);
+			apply(getVal("bloom-notifications-in-notch"), setNotificationsInNotch, readBool);
 			apply(getVal("bloom-brightness-overlay-enabled"), setBrightnessOverlayEnabled, readBool);
 			apply(getVal("bloom-media-ambience-enabled"), setMediaAmbienceEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
@@ -480,6 +484,7 @@ export function useSettings() {
 		"bloom-auto-update": setAutoUpdate,
 		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
 		"bloom-hud-in-notch": { set: setHudInNotch, defaultValue: false },
+		"bloom-notifications-in-notch": { set: setNotificationsInNotch, defaultValue: false },
 		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
 		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
 		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
@@ -708,6 +713,12 @@ export function useSettings() {
 		const next = !hudInNotch;
 		setHudInNotch(next);
 		saveSetting("bloom-hud-in-notch", String(next));
+	};
+
+	const toggleNotificationsInNotch = () => {
+		const next = !notificationsInNotch;
+		setNotificationsInNotch(next);
+		saveSetting("bloom-notifications-in-notch", String(next));
 	};
 
 	const toggleVolumeEdge = () => {
@@ -1235,6 +1246,8 @@ export function useSettings() {
 		toggleVolumeOverlay,
 		hudInNotch,
 		toggleHudInNotch,
+		notificationsInNotch,
+		toggleNotificationsInNotch,
 		volumeEdgeEnabled,
 		toggleVolumeEdge,
 		brightnessOverlayEnabled,

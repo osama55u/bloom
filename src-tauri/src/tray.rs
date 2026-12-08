@@ -18,6 +18,9 @@ pub struct TrayApp {
     /// Per-icon tooltip, aligned with `tray_ids`. Empty when Windows has no
     /// recorded tooltip; callers fall back to `name`.
     pub tray_names: Vec<String>,
+    /// Per icon, aligned with `tray_ids`: shown in the taskbar corner rather
+    /// than the overflow (Settings > Personalization > Taskbar).
+    pub tray_promoted: Vec<bool>,
     pub window_handles: Vec<isize>,
 }
 
@@ -274,9 +277,11 @@ pub fn enumerate() -> Vec<TrayApp> {
                     path: icon.path,
                     tray_ids: vec![],
                     tray_names: vec![],
+                    tray_promoted: vec![],
                 });
             app.tray_ids.push(icon.key);
             app.tray_names.push(icon.name.unwrap_or_default());
+            app.tray_promoted.push(icon.promoted);
         }
         let mut apps: Vec<_> = apps.into_values().collect();
         apps.sort_by(|a, b| a.path.cmp(&b.path));
@@ -859,8 +864,16 @@ unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Op
         let x = anchor
             .x
             .clamp(area.left, (area.right - width).max(area.left));
-        let bottom = dock_bar_top().map_or(anchor.y, |top| top.min(anchor.y));
-        let y = (bottom - height).clamp(area.top, (area.bottom - height).max(area.top));
+        // From the menu bar along the top edge the menu opens below the bar,
+        // from the dock above it.
+        let from_top_bar = anchor.y < area.top + (area.bottom - area.top) / 4;
+        let y = if from_top_bar {
+            let bar = (32.0 * crate::state::webview_scale("menubar", 1.0)) as i32;
+            (area.top + bar).clamp(area.top, (area.bottom - height).max(area.top))
+        } else {
+            let bottom = dock_bar_top().map_or(anchor.y, |top| top.min(anchor.y));
+            (bottom - height).clamp(area.top, (area.bottom - height).max(area.top))
+        };
         let _ = SetWindowPos(
             menu,
             None,

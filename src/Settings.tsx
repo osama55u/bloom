@@ -284,6 +284,8 @@ function SettingsApp() {
 							toggleDevicesPanel={settings.toggleDevicesPanel}
 							screenshotsEnabled={settings.screenshotsEnabled}
 							toggleScreenshots={settings.toggleScreenshots}
+							menuBarEnabled={settings.menuBarEnabled}
+							toggleMenuBar={settings.toggleMenuBar}
 							enabledPanelCount={settings.enabledPanelCount}
 							notchRememberPanel={settings.notchRememberPanel}
 							toggleNotchRememberPanel={settings.toggleNotchRememberPanel}

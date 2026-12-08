@@ -816,6 +816,9 @@ function App() {
 	// The notification on screen, and the latest one not yet dealt with (the dot).
 	const [notif, setNotif] = useState<NotchNotification | null>(null);
 	const [unreadNotif, setUnreadNotif] = useState<NotchNotification | null>(null);
+	// Each sending app's icon (null when Windows has none), looked up once.
+	const [notifIcons, setNotifIcons] = useState<Record<string, string | null>>({});
+	const notifIconPending = useRef<Set<string>>(new Set());
 	// Once hovered, a notification leaves soon after the pointer does.
 	const notifHoveredRef = useRef(false);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
@@ -3172,6 +3175,15 @@ function App() {
 			setUnreadNotif(null);
 		}
 	}, [isOpen, notificationsInNotch]);
+	useEffect(() => {
+		const appId = notif?.app_id;
+		if (!appId || appId in notifIcons || notifIconPending.current.has(appId)) return;
+		notifIconPending.current.add(appId);
+		invoke<string | null>("notification_app_icon", { appId })
+			.catch(() => null)
+			.then((icon) => setNotifIcons((prev) => ({ ...prev, [appId]: icon ?? null })))
+			.finally(() => notifIconPending.current.delete(appId));
+	}, [notif, notifIcons]);
 	const showNotif =
 		notif !== null && !showHudInNotch && !isOpen && !agentAlert && !agentAlertOnScreen;
 	const notifExpanded = showNotif && isHovered;
@@ -4400,13 +4412,19 @@ function App() {
 														>
 															<div className="notch-notification-head">
 																<motion.span
-																	className="notch-notification-avatar"
-																	style={{ background: notifAvatarColor(notif.app_id) }}
+																	className={`notch-notification-avatar${notifIcons[notif.app_id] ? " has-icon" : ""}`}
+																	style={
+																		notifIcons[notif.app_id]
+																			? undefined
+																			: { background: notifAvatarColor(notif.app_id) }
+																	}
 																	initial={false}
 																	animate={{ scale: notifExpanded ? 1.08 : 1 }}
 																	transition={NOTIF_SPRING}
 																>
-																	{isWhatsApp(notif.app_id) ? (
+																	{notifIcons[notif.app_id] ? (
+																		<img src={notifIcons[notif.app_id] ?? ""} alt="" draggable={false} />
+																	) : isWhatsApp(notif.app_id) ? (
 																		<MessageCircle size={18} strokeWidth={2.2} />
 																	) : (
 																		notif.app_name.charAt(0).toUpperCase() || "?"

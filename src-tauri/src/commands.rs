@@ -1387,7 +1387,7 @@ pub(crate) fn shell_app_name(aumid: &str) -> Option<String> {
 
 /// Resolves the icon of a shell application id (Store/UWP/packaged PWA) through
 /// `shell:AppsFolder`. `SHGetFileInfoW` cannot handle these; `IShellItemImageFactory` can.
-fn icon_from_aumid(aumid: &str) -> Option<String> {
+pub(crate) fn icon_from_aumid(aumid: &str) -> Option<String> {
     unsafe {
         use windows::Win32::Foundation::SIZE;
         use windows::Win32::UI::Shell::{

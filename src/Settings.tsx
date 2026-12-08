@@ -227,6 +227,8 @@ function SettingsApp() {
 							handleLanguageChange={settings.handleLanguageChange}
 							timeFormat24h={settings.timeFormat24h}
 							toggleTimeFormat24h={settings.toggleTimeFormat24h}
+							clockEnabled={settings.clockEnabled}
+							toggleClock={settings.toggleClock}
 							showUpdateIndicator={settings.showUpdateIndicator}
 							toggleUpdateIndicator={settings.toggleUpdateIndicator}
 							lowBatteryThreshold={settings.lowBatteryThreshold}

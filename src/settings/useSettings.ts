@@ -112,6 +112,9 @@ export function useSettings() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+	const [clockEnabled, setClockEnabled] = useState(
+		() => localStorage.getItem("bloom-clock-enabled") !== "false"
+	);
 	const [tempUnitFahrenheit, setTempUnitFahrenheit] = useState(false);
 	const [cityName, setCityName] = useState("");
 	const [citySearchResults, setCitySearchResults] = useState<
@@ -268,6 +271,7 @@ export function useSettings() {
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
 			apply(getVal("bloom-time-format-24h"), setTimeFormat24h, readBool);
+			apply(getVal("bloom-clock-enabled"), setClockEnabled, readBool);
 			apply(getVal("bloom-show-update-indicator"), setShowUpdateIndicator, readBool);
 			apply(getVal("bloom-auto-update"), setAutoUpdate, readBool);
 			apply(getVal("bloom-volume-edge-enabled"), setVolumeEdgeEnabled, readBool);
@@ -461,6 +465,7 @@ export function useSettings() {
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-show-update-indicator": setShowUpdateIndicator,
 		"bloom-time-format-24h": setTimeFormat24h,
+		"bloom-clock-enabled": { set: setClockEnabled, defaultValue: true },
 		"bloom-low-battery-threshold": setLowBatteryThreshold,
 		"bloom-scale": setScale,
 		[NOTCH_SCALE_KEY]: {
@@ -750,6 +755,12 @@ export function useSettings() {
 		const next = !showUpdateIndicator;
 		setShowUpdateIndicator(next);
 		saveSetting("bloom-show-update-indicator", String(next));
+	};
+
+	const toggleClock = () => {
+		const next = !clockEnabled;
+		setClockEnabled(next);
+		saveSetting("bloom-clock-enabled", String(next));
 	};
 
 	const toggleTimeFormat24h = () => {
@@ -1103,6 +1114,8 @@ export function useSettings() {
 		handleThresholdChange,
 		timeFormat24h,
 		toggleTimeFormat24h,
+		clockEnabled,
+		toggleClock,
 		showUpdateIndicator,
 		toggleUpdateIndicator,
 		scale,

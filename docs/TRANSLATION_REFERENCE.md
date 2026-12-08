@@ -83,6 +83,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.launchAtLoginDesc` | Open Bloom automatically |
 | `settings.general.updateIndicator` | Update Indicator |
 | `settings.general.updateIndicatorDesc` | Show green dot when update available |
+| `settings.general.clock` | Show Clock |
+| `settings.general.clockDesc` | Show the time in the notch |
 | `settings.general.time24h` | 24-Hour Time |
 | `settings.general.time24hDesc` | Use 24-hour clock format |
 | `settings.general.lowBattery` | Low Battery Alert |

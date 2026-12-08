@@ -51,6 +51,8 @@
 			"launchAtLoginDesc": "Open Bloom automatically",
 			"updateIndicator": "Update Indicator",
 			"updateIndicatorDesc": "Show green dot when update available",
+			"clock": "Show Clock",
+			"clockDesc": "Show the time in the notch",
 			"time24h": "24-Hour Time",
 			"time24hDesc": "Use 24-hour clock format",
 			"lowBattery": "Low Battery Alert",

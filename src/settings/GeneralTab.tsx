@@ -19,6 +19,8 @@ interface GeneralTabProps {
 	toggleAutostart: () => void;
 	timeFormat24h: boolean;
 	toggleTimeFormat24h: () => void;
+	clockEnabled: boolean;
+	toggleClock: () => void;
 	showUpdateIndicator: boolean;
 	toggleUpdateIndicator: () => void;
 	lowBatteryThreshold: number;
@@ -36,6 +38,8 @@ export function GeneralTab({
 	handleLanguageChange,
 	timeFormat24h,
 	toggleTimeFormat24h,
+	clockEnabled,
+	toggleClock,
 	showUpdateIndicator,
 	toggleUpdateIndicator,
 	lowBatteryThreshold,
@@ -91,6 +95,17 @@ export function GeneralTab({
 				>
 					<label className="toggle-switch">
 						<input type="checkbox" checked={showUpdateIndicator} onChange={toggleUpdateIndicator} />
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					icon={Clock}
+					label={t("settings.general.clock")}
+					desc={t("settings.general.clockDesc")}
+				>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={clockEnabled} onChange={toggleClock} />
 						<span className="slider"></span>
 					</label>
 				</SettingRow>

@@ -656,6 +656,10 @@ function App() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+	// `bloom-clock-enabled`: the time in the collapsed notch (a timer still shows).
+	const [clockEnabled, setClockEnabled] = useState(
+		() => localStorage.getItem("bloom-clock-enabled") !== "false"
+	);
 
 	const [batteryLevel, setBatteryLevel] = useState(100);
 	const [isCharging, setIsCharging] = useState(false);
@@ -1255,6 +1259,7 @@ function App() {
 				setSettingsCornersEnabled(getVal("bloom-corners-enabled", "false") === "true");
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
+				setClockEnabled(getVal("bloom-clock-enabled") !== "false");
 
 				const thresholdStr = getVal("bloom-low-battery-threshold", "20");
 				if (thresholdStr) setLowBatteryThreshold(parseInt(thresholdStr as string));
@@ -1392,6 +1397,10 @@ function App() {
 			},
 			"bloom-show-update-indicator": (value) => setShowUpdateIndicator(String(value) === "true"),
 			"bloom-time-format-24h": setTimeFormat24h,
+			"bloom-clock-enabled": {
+				set: (value: unknown) => setClockEnabled(value !== false),
+				defaultValue: true
+			},
 			"bloom-language": {
 				set: (value) => setLocale(resolveLanguage(String(value))),
 				defaultValue: "system"
@@ -3960,7 +3969,7 @@ function App() {
 																					)}
 																					{formatTimerTime(timerSeconds)}
 																				</motion.span>
-																			) : (
+																			) : clockEnabled ? (
 																				<motion.span
 																					key="clock"
 																					className="time"
@@ -3971,7 +3980,7 @@ function App() {
 																				>
 																					{time}
 																				</motion.span>
-																			)}
+																			) : null}
 																		</AnimatePresence>
 																	</div>
 																	<AnimatePresence>

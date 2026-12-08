@@ -35,6 +35,17 @@ import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { NOTCH_SCALE_KEY, parseScopedScale, readScopedScale } from "./scale";
+
+/** A volume (0 to 1) or brightness (0 to 100) change shown in the notch. */
+type HudPulse = { kind: "volume" | "brightness"; level: number; muted: boolean };
+const HUD_PULSE_MS = 1600;
+const HUD_PULSE_WIDTH = 280;
+const HUD_PULSE_HEIGHT = 64;
+const HUD_PULSE_RADIUS = 16;
+/** Wait for the HUD to fade and the pill to shrink before the row returns. */
+const HUD_ROW_RETURN_DELAY_S = 0.22;
+/** Snappier than the regular pill springs so the HUD keeps up with key presses. */
+const HUD_SPRING = { type: "spring", stiffness: 900, damping: 55 } as const;
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { BluetoothPanel } from "./components/BluetoothPanel";
@@ -645,6 +656,10 @@ function App() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+	// `bloom-clock-enabled`: the time in the collapsed notch (a timer still shows).
+	const [clockEnabled, setClockEnabled] = useState(
+		() => localStorage.getItem("bloom-clock-enabled") !== "false"
+	);
 
 	const [batteryLevel, setBatteryLevel] = useState(100);
 	const [isCharging, setIsCharging] = useState(false);
@@ -662,6 +677,18 @@ function App() {
 	const [statusFitWidth, setStatusFitWidth] = useState(0);
 	const [showPowerPulse, setShowPowerPulse] = useState(false);
 	const [showLowBatteryPulse, setShowLowBatteryPulse] = useState(false);
+	// Volume / brightness changes shown in the notch (`bloom-hud-in-notch`).
+	const [hudInNotch, setHudInNotch] = useState(
+		() => localStorage.getItem("bloom-hud-in-notch") === "true"
+	);
+	const hudInNotchRef = useRef(hudInNotch);
+	hudInNotchRef.current = hudInNotch;
+	const [hudPulse, setHudPulse] = useState<HudPulse | null>(null);
+	const hudPulseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// Last reported values; the first report after startup only seeds these.
+	const lastHudVolumeRef = useRef<string | null>(null);
+	const lastHudBrightnessRef = useRef<number | null>(null);
+	const showHudPulseRef = useRef<(pulse: HudPulse) => void>(() => {});
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
 		parseInt(localStorage.getItem("bloom-low-battery-threshold") || "20")
 	);
@@ -944,6 +971,7 @@ function App() {
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
+		!hudPulse &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -1231,6 +1259,7 @@ function App() {
 				setSettingsCornersEnabled(getVal("bloom-corners-enabled", "false") === "true");
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
+				setClockEnabled(getVal("bloom-clock-enabled") !== "false");
 
 				const thresholdStr = getVal("bloom-low-battery-threshold", "20");
 				if (thresholdStr) setLowBatteryThreshold(parseInt(thresholdStr as string));
@@ -1268,6 +1297,7 @@ function App() {
 				const scaleVal = getVal("bloom-scale");
 				if (scaleVal !== null) setScale(parseFloat(scaleVal));
 				setNotchScale(parseScopedScale(getVal(NOTCH_SCALE_KEY)));
+				setHudInNotch(getVal("bloom-hud-in-notch") === "true");
 
 				const widgetsVal = getVal("bloom-status-widgets");
 				if (widgetsVal) {
@@ -1345,6 +1375,10 @@ function App() {
 			"bloom-corners-enabled": setSettingsCornersEnabled,
 			"bloom-edge-shine-enabled": setEdgeShineEnabled,
 			"bloom-scale": setScale,
+			"bloom-hud-in-notch": {
+				set: (value: unknown) => setHudInNotch(value === true),
+				defaultValue: false
+			},
 			[NOTCH_SCALE_KEY]: {
 				set: (value: unknown) => setNotchScale(parseScopedScale(value)),
 				defaultValue: null
@@ -1363,6 +1397,10 @@ function App() {
 			},
 			"bloom-show-update-indicator": (value) => setShowUpdateIndicator(String(value) === "true"),
 			"bloom-time-format-24h": setTimeFormat24h,
+			"bloom-clock-enabled": {
+				set: (value: unknown) => setClockEnabled(value !== false),
+				defaultValue: true
+			},
 			"bloom-language": {
 				set: (value) => setLocale(resolveLanguage(String(value))),
 				defaultValue: "system"
@@ -2540,8 +2578,14 @@ function App() {
 	// Listen for Volume Changes
 	useEffect(() => {
 		const unlisten = listen<{ volume: number; is_muted: boolean }>("volume-change", (event) => {
-			setVolume(event.payload.volume);
-			setIsMuted(event.payload.is_muted);
+			const { volume, is_muted } = event.payload;
+			setVolume(volume);
+			setIsMuted(is_muted);
+			const key = `${volume.toFixed(3)}|${is_muted}`;
+			if (lastHudVolumeRef.current !== null && lastHudVolumeRef.current !== key) {
+				showHudPulseRef.current({ kind: "volume", level: volume, muted: is_muted });
+			}
+			lastHudVolumeRef.current = key;
 		});
 		return () => {
 			unlisten.then((fn) => fn());
@@ -2681,7 +2725,12 @@ function App() {
 	// Listen for brightness changes
 	useEffect(() => {
 		const unlisten = listen<{ brightness: number }>("brightness-change", (event) => {
-			setCurrentBrightness(event.payload.brightness);
+			const { brightness } = event.payload;
+			setCurrentBrightness(brightness);
+			if (lastHudBrightnessRef.current !== null && lastHudBrightnessRef.current !== brightness) {
+				showHudPulseRef.current({ kind: "brightness", level: brightness, muted: false });
+			}
+			lastHudBrightnessRef.current = brightness;
 		});
 		return () => {
 			unlisten.then((fn) => fn());
@@ -2810,6 +2859,41 @@ function App() {
 					: Volume2;
 	const CommandBrightnessIcon =
 		currentBrightness < 34 ? SunDim : currentBrightness < 67 ? SunMedium : Sun;
+
+	// Notch HUD: a short pulse when volume or brightness changes outside the
+	// open panel (whose own sliders already show the value). It only replaces
+	// Bloom's edge HUD, so it follows the matching overlay toggle.
+	showHudPulseRef.current = (pulse) => {
+		if (!hudInNotchRef.current || isOpenRef.current) return;
+		const overlayKey =
+			pulse.kind === "volume" ? "bloom-volume-overlay-enabled" : "bloom-brightness-overlay-enabled";
+		if (localStorage.getItem(overlayKey) === "false") return;
+		setHudPulse(pulse);
+		if (hudPulseTimeoutRef.current) clearTimeout(hudPulseTimeoutRef.current);
+		hudPulseTimeoutRef.current = setTimeout(() => setHudPulse(null), HUD_PULSE_MS);
+	};
+	const hudLevel = !hudPulse
+		? 0
+		: hudPulse.kind === "volume"
+			? hudPulse.muted
+				? 0
+				: Math.round(hudPulse.level * 100)
+			: Math.round(hudPulse.level);
+	const HudIcon =
+		hudPulse?.kind === "brightness"
+			? hudLevel < 34
+				? SunDim
+				: hudLevel < 67
+					? SunMedium
+					: Sun
+			: hudLevel === 0
+				? VolumeX
+				: hudLevel < 33
+					? Volume
+					: hudLevel < 67
+						? Volume1
+						: Volume2;
+	const showHudInNotch = hudPulse !== null && !isOpen && !agentAlert && !agentAlertOnScreen;
 	const toggleVolumeLevel = () => {
 		handleVolumeChange(
 			displayVolume > 0 ? 0 : isMuted && volume > 0 ? volume : previousVolume.current
@@ -3185,6 +3269,7 @@ function App() {
 				? Math.max(width, AGENT_SESSIONS_MIN_WIDTH)
 				: width;
 		}
+		if (hudPulse && !isOpen) return HUD_PULSE_WIDTH;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
 		if (isCalendarMode) return 480;
@@ -3218,6 +3303,7 @@ function App() {
 		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
 			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
 		}
+		if (hudPulse && !isOpen) return HUD_PULSE_HEIGHT;
 		// Announcement card: body is line-clamped, so a fixed size fits both cases.
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) {
 			return announcement.url ? 168 : 148;
@@ -3278,7 +3364,13 @@ function App() {
 	const pillTargetHeight = !isReady ? 34 : getDynamicHeight();
 	// Laptop-notch corners while the pill is a single row; panels keep their
 	// rounder corners, which their clipped content is drawn to match.
-	const notchBottomRadius = isCalendarMode ? 28 : pillTargetHeight <= 36 ? 10 : 18;
+	const notchBottomRadius = isCalendarMode
+		? 28
+		: hudPulse && !isOpen
+			? HUD_PULSE_RADIUS
+			: pillTargetHeight <= 36
+				? 10
+				: 18;
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
 		window.innerWidth,
@@ -3373,9 +3465,11 @@ function App() {
 					onHoverEnd={releaseNotchHover}
 					style={{ originY: 0 }}
 					transition={{
-						width: { type: "spring", stiffness: 400, damping: 31 },
-						height: { type: "spring", stiffness: 450, damping: 29 },
-						y: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
+						width: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 400, damping: 31 },
+						height: hudPulse ? HUD_SPRING : { type: "spring", stiffness: 450, damping: 29 },
+						y: hudPulse
+							? HUD_SPRING
+							: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
 						opacity: { duration: 0.2 },
 						borderTopLeftRadius: { type: "spring", stiffness: 1000, damping: 40 },
 						borderTopRightRadius: { type: "spring", stiffness: 1000, damping: 40 },
@@ -3706,7 +3800,7 @@ function App() {
 											style={{ width: "100%" }}
 										>
 											<div
-												className="main-row"
+												className={`main-row${showHudInNotch ? " hud-active" : ""}`}
 												// Compact activities yield the entire normal row as soon as a panel opens.
 												style={
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
@@ -3716,260 +3810,295 @@ function App() {
 														: undefined
 												}
 											>
-												<AnimatePresence mode="wait">
-													{!agentAlert && !agentAlertOnScreen && (showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
-													!isHovered ? (
-														showUpdatePulse ? (
-															<motion.div
-																key="update-pulse-view"
-																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
-																animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
-																className="power-pulse-content"
-															>
-																<GreenDownArrowIcon />
-																<span className="label" style={{ color: "#32D74B" }}>
-																	{t("notch.status.updateAvailable")}
-																</span>
-															</motion.div>
-														) : (
-															<motion.div
-																key="pulse-view"
-																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
-																animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
-																className="power-pulse-content"
-															>
-																{updateAvailable && <GreenDownArrowIcon />}
-																<BatteryIcon
-																	charging={isCharging}
-																	level={batteryLevel}
-																	threshold={lowBatteryThreshold}
-																/>
-																<span
-																	className="label"
-																	style={{ color: showLowBatteryPulse ? "#FF453A" : "inherit" }}
-																>
-																	{showLowBatteryPulse
-																		? t("notch.status.lowBattery")
-																		: isCharging
-																			? t("notch.status.charging")
-																			: t("notch.status.onBattery")}{" "}
-																	• {batteryLevel}%
-																</span>
-															</motion.div>
-														)
-													) : (
+												{/* Outside the mode="wait" swap below, so it appears at
+												    once instead of after the current view's exit. */}
+												<AnimatePresence>
+													{showHudInNotch && (
 														<motion.div
-															key="standard-view"
-															className="main-row-inner"
+															key="hud-pulse-view"
 															initial={{ opacity: 0 }}
-															animate={{ opacity: 1 }}
-															exit={{ opacity: 0 }}
+															animate={{ opacity: 1, transition: { duration: 0.08 } }}
+															exit={{ opacity: 0, transition: { duration: 0.15 } }}
+															className="notch-hud-content notch-hud-layer"
 														>
-															{/* Left: music on hover while a paused session remains, otherwise status widgets */}
-															<div className="side-content left">
-																{showCompactMusicIcons && settingsVisualizerEnabled ? (
-																	<AnimatePresence>
-																		{settingsVisualizerEnabled && (
-																			<motion.div
-																				key="visualizer"
-																				initial={{ scale: 0.8, opacity: 0 }}
-																				animate={{ scale: 1, opacity: 1 }}
-																				exit={{ scale: 0.8, opacity: 0 }}
-																			>
-																				<Visualizer isPlaying={isPlaying} />
-																			</motion.div>
-																		)}
-																	</AnimatePresence>
-																) : !showCompactMusicIcons &&
-																  isHovered &&
-																  statusWidgets.left.length > 0 ? (
-																	<motion.div
-																		key="left-widgets"
-																		ref={leftWidgetsRef}
-																		className="passive-features-group"
-																		initial={{ opacity: 0 }}
-																		animate={{ opacity: 1 }}
-																		exit={{ opacity: 0 }}
-																		transition={{ duration: 0.2 }}
-																	>
-																		{statusWidgets.left.map(renderStatusWidget)}
-																	</motion.div>
-																) : null}
+															<HudIcon size={22} strokeWidth={2} />
+															<div className="notch-hud-bar">
+																<motion.div
+																	className="notch-hud-fill"
+																	initial={false}
+																	animate={{ width: `${hudLevel}%` }}
+																	transition={{ type: "spring", stiffness: 900, damping: 50 }}
+																/>
 															</div>
-
-															{/* Center - Time (always visible) */}
-															<div className="time-center" ref={timeCenterRef}>
-																<AnimatePresence>
-																	{showPanelArrows && (
-																		<motion.button
-																			key="panel-prev"
-																			type="button"
-																			className="panel-arrow prev"
-																			aria-label={t("ui.app.previousPanel")}
-																			initial={{ opacity: 0, x: 4 }}
-																			animate={{ opacity: 1, x: 0 }}
-																			exit={{ opacity: 0, x: 4 }}
-																			transition={{ duration: 0.15 }}
-																			onClick={(e) => {
-																				e.stopPropagation();
-																				cyclePanel(-1);
-																			}}
-																		>
-																			<ChevronLeft size={12} strokeWidth={2.5} />
-																		</motion.button>
-																	)}
-																</AnimatePresence>
-																<div className="time-flip-container" onClick={toggleCalendarMode}>
-																	<AnimatePresence initial={false}>
-																		{timerSeconds > 0 || isTimerFinished ? (
-																			<motion.span
-																				key="timer"
-																				className={`time compact-timer ${isTimerFinished ? "timer-finished" : ""}`}
-																				initial={{ rotateX: -90, opacity: 0 }}
-																				animate={{ rotateX: 0, opacity: 1 }}
-																				exit={{ rotateX: 90, opacity: 0 }}
-																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
-																			>
-																				{isTimerFinished && (
-																					<BellRing
-																						size={13}
-																						strokeWidth={2.5}
-																						className="timer-bell"
-																					/>
-																				)}
-																				{formatTimerTime(timerSeconds)}
-																			</motion.span>
-																		) : (
-																			<motion.span
-																				key="clock"
-																				className="time"
-																				initial={{ rotateX: -90, opacity: 0 }}
-																				animate={{ rotateX: 0, opacity: 1 }}
-																				exit={{ rotateX: 90, opacity: 0 }}
-																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
-																			>
-																				{time}
-																			</motion.span>
-																		)}
-																	</AnimatePresence>
-																</div>
-																<AnimatePresence>
-																	{showPanelArrows && (
-																		<motion.button
-																			key="panel-next"
-																			type="button"
-																			className="panel-arrow next"
-																			aria-label={t("ui.app.nextPanel")}
-																			initial={{ opacity: 0, x: -4 }}
-																			animate={{ opacity: 1, x: 0 }}
-																			exit={{ opacity: 0, x: -4 }}
-																			transition={{ duration: 0.15 }}
-																			onClick={(e) => {
-																				e.stopPropagation();
-																				cyclePanel(1);
-																			}}
-																		>
-																			<ChevronRight size={12} strokeWidth={2.5} />
-																		</motion.button>
-																	)}
-																</AnimatePresence>
-																{updateAvailable && showUpdateIndicator && (
-																	<div className="update-dot" />
-																)}
-															</div>
-
-															{/* Right: album art on a retained music session, otherwise status widgets */}
-															<div className="side-content right">
-																{showCompactMusicIcons &&
-																(settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
-																	<AnimatePresence mode="wait">
-																		<motion.div
-																			key="album-art"
-																			className="album-art-glow-wrapper"
-																			initial={{ opacity: 0, scale: 0.8 }}
-																			animate={{ opacity: 1, scale: 1 }}
-																			exit={{ opacity: 0, y: -20, scale: 0.8, filter: "blur(8px)" }}
-																			transition={{ duration: 0.12 }}
-																		>
-																			{settingsAlbumArtEnabled &&
-																				albumArtUrl &&
-																				settingsCompactGlowEnabled && (
-																					<img
-																						src={albumArtUrl}
-																						alt=""
-																						className="album-art-glow-bg"
-																						draggable={false}
-																					/>
-																				)}
-																			<button
-																				className={`album-art album-art-activity${!isPlaying ? " paused" : ""}`}
-																				aria-label={t("ui.app.openMusic")}
-																				onClick={(e) => {
-																					e.stopPropagation();
-																					openNotch("music");
-																				}}
-																				onContextMenu={(e) => {
-																					e.preventDefault();
-																					e.stopPropagation();
-																					skipPrevious();
-																				}}
-																			>
-																				<div className="album-art-inner">
-																					<AnimatePresence mode="wait" initial={false}>
-																						{settingsAlbumArtEnabled && albumArtUrl ? (
-																							<motion.img
-																								key={`compact-art-${albumArtKey}`}
-																								src={albumArtUrl}
-																								alt={t("notch.music.artAlt")}
-																								draggable={false}
-																								initial={{ rotateY: 90, opacity: 0 }}
-																								animate={{ rotateY: 0, opacity: 1 }}
-																								exit={{ rotateY: -90, opacity: 0 }}
-																								transition={{ duration: 0.25, ease: "easeInOut" }}
-																								style={{
-																									width: "100%",
-																									height: "100%",
-																									objectFit: "cover"
-																								}}
-																							/>
-																						) : (
-																							<motion.div
-																								key="compact-placeholder"
-																								className="album-art-placeholder"
-																								initial={{ rotateY: 90, opacity: 0 }}
-																								animate={{ rotateY: 0, opacity: 1 }}
-																								exit={{ rotateY: -90, opacity: 0 }}
-																								transition={{ duration: 0.25, ease: "easeInOut" }}
-																							>
-																								<MusicNoteIcon className="music-placeholder-svg-small" />
-																							</motion.div>
-																						)}
-																					</AnimatePresence>
-																				</div>
-																			</button>
-																		</motion.div>
-																	</AnimatePresence>
-																) : !showCompactMusicIcons &&
-																  isHovered &&
-																  statusWidgets.right.length > 0 ? (
-																	<motion.div
-																		key="right-widgets"
-																		ref={rightWidgetsRef}
-																		className="passive-features-group"
-																		initial={{ opacity: 0 }}
-																		animate={{ opacity: 1 }}
-																		exit={{ opacity: 0 }}
-																		transition={{ duration: 0.2 }}
-																	>
-																		{statusWidgets.right.map(renderStatusWidget)}
-																	</motion.div>
-																) : null}
-															</div>
+															<span className="notch-hud-value">{hudLevel}%</span>
 														</motion.div>
 													)}
 												</AnimatePresence>
+												{/* The normal row returns only once the notch has shrunk back from the
+												    HUD, and fades in rather than popping up mid-resize. */}
+												<motion.div
+													className="main-row-content"
+													initial={false}
+													animate={{ opacity: showHudInNotch ? 0 : 1 }}
+													transition={
+														showHudInNotch ? { duration: 0 } : { duration: 0.25, delay: HUD_ROW_RETURN_DELAY_S }
+													}
+												>
+													<AnimatePresence mode="wait">
+														{!agentAlert && !agentAlertOnScreen && (showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
+														!isHovered ? (
+															showUpdatePulse ? (
+																<motion.div
+																	key="update-pulse-view"
+																	initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
+																	animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+																	exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
+																	className="power-pulse-content"
+																>
+																	<GreenDownArrowIcon />
+																	<span className="label" style={{ color: "#32D74B" }}>
+																		{t("notch.status.updateAvailable")}
+																	</span>
+																</motion.div>
+															) : (
+																<motion.div
+																	key="pulse-view"
+																	initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
+																	animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+																	exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
+																	className="power-pulse-content"
+																>
+																	{updateAvailable && <GreenDownArrowIcon />}
+																	<BatteryIcon
+																		charging={isCharging}
+																		level={batteryLevel}
+																		threshold={lowBatteryThreshold}
+																	/>
+																	<span
+																		className="label"
+																		style={{ color: showLowBatteryPulse ? "#FF453A" : "inherit" }}
+																	>
+																		{showLowBatteryPulse
+																			? t("notch.status.lowBattery")
+																			: isCharging
+																				? t("notch.status.charging")
+																				: t("notch.status.onBattery")}{" "}
+																		• {batteryLevel}%
+																	</span>
+																</motion.div>
+															)
+														) : (
+															<motion.div
+																key="standard-view"
+																className="main-row-inner"
+																initial={{ opacity: 0 }}
+																animate={{ opacity: 1 }}
+																exit={{ opacity: 0 }}
+															>
+																{/* Left: music on hover while a paused session remains, otherwise status widgets */}
+																<div className="side-content left">
+																	{showCompactMusicIcons && settingsVisualizerEnabled ? (
+																		<AnimatePresence>
+																			{settingsVisualizerEnabled && (
+																				<motion.div
+																					key="visualizer"
+																					initial={{ scale: 0.8, opacity: 0 }}
+																					animate={{ scale: 1, opacity: 1 }}
+																					exit={{ scale: 0.8, opacity: 0 }}
+																				>
+																					<Visualizer isPlaying={isPlaying} />
+																				</motion.div>
+																			)}
+																		</AnimatePresence>
+																	) : !showCompactMusicIcons &&
+																	  isHovered &&
+																	  statusWidgets.left.length > 0 ? (
+																		<motion.div
+																			key="left-widgets"
+																			ref={leftWidgetsRef}
+																			className="passive-features-group"
+																			initial={{ opacity: 0 }}
+																			animate={{ opacity: 1 }}
+																			exit={{ opacity: 0 }}
+																			transition={{ duration: 0.2 }}
+																		>
+																			{statusWidgets.left.map(renderStatusWidget)}
+																		</motion.div>
+																	) : null}
+																</div>
+
+																{/* Center - Time (always visible) */}
+																<div className="time-center" ref={timeCenterRef}>
+																	<AnimatePresence>
+																		{showPanelArrows && (
+																			<motion.button
+																				key="panel-prev"
+																				type="button"
+																				className="panel-arrow prev"
+																				aria-label={t("ui.app.previousPanel")}
+																				initial={{ opacity: 0, x: 4 }}
+																				animate={{ opacity: 1, x: 0 }}
+																				exit={{ opacity: 0, x: 4 }}
+																				transition={{ duration: 0.15 }}
+																				onClick={(e) => {
+																					e.stopPropagation();
+																					cyclePanel(-1);
+																				}}
+																			>
+																				<ChevronLeft size={12} strokeWidth={2.5} />
+																			</motion.button>
+																		)}
+																	</AnimatePresence>
+																	<div className="time-flip-container" onClick={toggleCalendarMode}>
+																		<AnimatePresence initial={false}>
+																			{timerSeconds > 0 || isTimerFinished ? (
+																				<motion.span
+																					key="timer"
+																					className={`time compact-timer ${isTimerFinished ? "timer-finished" : ""}`}
+																					initial={{ rotateX: -90, opacity: 0 }}
+																					animate={{ rotateX: 0, opacity: 1 }}
+																					exit={{ rotateX: 90, opacity: 0 }}
+																					transition={{ type: "spring", stiffness: 600, damping: 30 }}
+																				>
+																					{isTimerFinished && (
+																						<BellRing
+																							size={13}
+																							strokeWidth={2.5}
+																							className="timer-bell"
+																						/>
+																					)}
+																					{formatTimerTime(timerSeconds)}
+																				</motion.span>
+																			) : clockEnabled ? (
+																				<motion.span
+																					key="clock"
+																					className="time"
+																					initial={{ rotateX: -90, opacity: 0 }}
+																					animate={{ rotateX: 0, opacity: 1 }}
+																					exit={{ rotateX: 90, opacity: 0 }}
+																					transition={{ type: "spring", stiffness: 600, damping: 30 }}
+																				>
+																					{time}
+																				</motion.span>
+																			) : null}
+																		</AnimatePresence>
+																	</div>
+																	<AnimatePresence>
+																		{showPanelArrows && (
+																			<motion.button
+																				key="panel-next"
+																				type="button"
+																				className="panel-arrow next"
+																				aria-label={t("ui.app.nextPanel")}
+																				initial={{ opacity: 0, x: -4 }}
+																				animate={{ opacity: 1, x: 0 }}
+																				exit={{ opacity: 0, x: -4 }}
+																				transition={{ duration: 0.15 }}
+																				onClick={(e) => {
+																					e.stopPropagation();
+																					cyclePanel(1);
+																				}}
+																			>
+																				<ChevronRight size={12} strokeWidth={2.5} />
+																			</motion.button>
+																		)}
+																	</AnimatePresence>
+																	{updateAvailable && showUpdateIndicator && (
+																		<div className="update-dot" />
+																	)}
+																</div>
+
+																{/* Right: album art on a retained music session, otherwise status widgets */}
+																<div className="side-content right">
+																	{showCompactMusicIcons &&
+																	(settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
+																		<AnimatePresence mode="wait">
+																			<motion.div
+																				key="album-art"
+																				className="album-art-glow-wrapper"
+																				initial={{ opacity: 0, scale: 0.8 }}
+																				animate={{ opacity: 1, scale: 1 }}
+																				exit={{ opacity: 0, y: -20, scale: 0.8, filter: "blur(8px)" }}
+																				transition={{ duration: 0.12 }}
+																			>
+																				{settingsAlbumArtEnabled &&
+																					albumArtUrl &&
+																					settingsCompactGlowEnabled && (
+																						<img
+																							src={albumArtUrl}
+																							alt=""
+																							className="album-art-glow-bg"
+																							draggable={false}
+																						/>
+																					)}
+																				<button
+																					className={`album-art album-art-activity${!isPlaying ? " paused" : ""}`}
+																					aria-label={t("ui.app.openMusic")}
+																					onClick={(e) => {
+																						e.stopPropagation();
+																						openNotch("music");
+																					}}
+																					onContextMenu={(e) => {
+																						e.preventDefault();
+																						e.stopPropagation();
+																						skipPrevious();
+																					}}
+																				>
+																					<div className="album-art-inner">
+																						<AnimatePresence mode="wait" initial={false}>
+																							{settingsAlbumArtEnabled && albumArtUrl ? (
+																								<motion.img
+																									key={`compact-art-${albumArtKey}`}
+																									src={albumArtUrl}
+																									alt={t("notch.music.artAlt")}
+																									draggable={false}
+																									initial={{ rotateY: 90, opacity: 0 }}
+																									animate={{ rotateY: 0, opacity: 1 }}
+																									exit={{ rotateY: -90, opacity: 0 }}
+																									transition={{ duration: 0.25, ease: "easeInOut" }}
+																									style={{
+																										width: "100%",
+																										height: "100%",
+																										objectFit: "cover"
+																									}}
+																								/>
+																							) : (
+																								<motion.div
+																									key="compact-placeholder"
+																									className="album-art-placeholder"
+																									initial={{ rotateY: 90, opacity: 0 }}
+																									animate={{ rotateY: 0, opacity: 1 }}
+																									exit={{ rotateY: -90, opacity: 0 }}
+																									transition={{ duration: 0.25, ease: "easeInOut" }}
+																								>
+																									<MusicNoteIcon className="music-placeholder-svg-small" />
+																								</motion.div>
+																							)}
+																						</AnimatePresence>
+																					</div>
+																				</button>
+																			</motion.div>
+																		</AnimatePresence>
+																	) : !showCompactMusicIcons &&
+																	  isHovered &&
+																	  statusWidgets.right.length > 0 ? (
+																		<motion.div
+																			key="right-widgets"
+																			ref={rightWidgetsRef}
+																			className="passive-features-group"
+																			initial={{ opacity: 0 }}
+																			animate={{ opacity: 1 }}
+																			exit={{ opacity: 0 }}
+																			transition={{ duration: 0.2 }}
+																		>
+																			{statusWidgets.right.map(renderStatusWidget)}
+																		</motion.div>
+																	) : null}
+																</div>
+															</motion.div>
+														)}
+													</AnimatePresence>
+												</motion.div>
 											</div>
 										</motion.div>
 									)}

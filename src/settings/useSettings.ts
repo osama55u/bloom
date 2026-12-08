@@ -83,6 +83,9 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-shelf-persist") === "true"
 	);
 	const [volumeOverlayEnabled, setVolumeOverlayEnabled] = useState(true);
+	const [hudInNotch, setHudInNotch] = useState(
+		() => localStorage.getItem("bloom-hud-in-notch") === "true"
+	);
 	const [volumeEdgeEnabled, setVolumeEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-volume-edge-enabled") !== "false"
 	);
@@ -108,6 +111,9 @@ export function useSettings() {
 	);
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
+	);
+	const [clockEnabled, setClockEnabled] = useState(
+		() => localStorage.getItem("bloom-clock-enabled") !== "false"
 	);
 	const [tempUnitFahrenheit, setTempUnitFahrenheit] = useState(false);
 	const [cityName, setCityName] = useState("");
@@ -258,12 +264,14 @@ export function useSettings() {
 			apply(getVal("bloom-music-compact-notch"), setMusicCompactNotch, readBool);
 			apply(getVal("bloom-shelf-persist"), setShelfPersist, readBool);
 			apply(getVal("bloom-volume-overlay-enabled"), setVolumeOverlayEnabled, readBool);
+			apply(getVal("bloom-hud-in-notch"), setHudInNotch, readBool);
 			apply(getVal("bloom-brightness-overlay-enabled"), setBrightnessOverlayEnabled, readBool);
 			apply(getVal("bloom-media-ambience-enabled"), setMediaAmbienceEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
 			apply(getVal("bloom-time-format-24h"), setTimeFormat24h, readBool);
+			apply(getVal("bloom-clock-enabled"), setClockEnabled, readBool);
 			apply(getVal("bloom-show-update-indicator"), setShowUpdateIndicator, readBool);
 			apply(getVal("bloom-auto-update"), setAutoUpdate, readBool);
 			apply(getVal("bloom-volume-edge-enabled"), setVolumeEdgeEnabled, readBool);
@@ -457,6 +465,7 @@ export function useSettings() {
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-show-update-indicator": setShowUpdateIndicator,
 		"bloom-time-format-24h": setTimeFormat24h,
+		"bloom-clock-enabled": { set: setClockEnabled, defaultValue: true },
 		"bloom-low-battery-threshold": setLowBatteryThreshold,
 		"bloom-scale": setScale,
 		[NOTCH_SCALE_KEY]: {
@@ -470,6 +479,7 @@ export function useSettings() {
 		"bloom-temp-unit": (v) => setTempUnitFahrenheit(v === "fahrenheit"),
 		"bloom-auto-update": setAutoUpdate,
 		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
+		"bloom-hud-in-notch": { set: setHudInNotch, defaultValue: false },
 		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
 		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
 		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
@@ -694,6 +704,12 @@ export function useSettings() {
 		saveSetting("bloom-volume-overlay-enabled", String(next));
 	};
 
+	const toggleHudInNotch = () => {
+		const next = !hudInNotch;
+		setHudInNotch(next);
+		saveSetting("bloom-hud-in-notch", String(next));
+	};
+
 	const toggleVolumeEdge = () => {
 		const next = !volumeEdgeEnabled;
 		setVolumeEdgeEnabled(next);
@@ -739,6 +755,12 @@ export function useSettings() {
 		const next = !showUpdateIndicator;
 		setShowUpdateIndicator(next);
 		saveSetting("bloom-show-update-indicator", String(next));
+	};
+
+	const toggleClock = () => {
+		const next = !clockEnabled;
+		setClockEnabled(next);
+		saveSetting("bloom-clock-enabled", String(next));
 	};
 
 	const toggleTimeFormat24h = () => {
@@ -1092,6 +1114,8 @@ export function useSettings() {
 		handleThresholdChange,
 		timeFormat24h,
 		toggleTimeFormat24h,
+		clockEnabled,
+		toggleClock,
 		showUpdateIndicator,
 		toggleUpdateIndicator,
 		scale,
@@ -1209,6 +1233,8 @@ export function useSettings() {
 		// Overlays
 		volumeOverlayEnabled,
 		toggleVolumeOverlay,
+		hudInNotch,
+		toggleHudInNotch,
 		volumeEdgeEnabled,
 		toggleVolumeEdge,
 		brightnessOverlayEnabled,

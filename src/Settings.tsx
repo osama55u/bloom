@@ -227,6 +227,8 @@ function SettingsApp() {
 							handleLanguageChange={settings.handleLanguageChange}
 							timeFormat24h={settings.timeFormat24h}
 							toggleTimeFormat24h={settings.toggleTimeFormat24h}
+							clockEnabled={settings.clockEnabled}
+							toggleClock={settings.toggleClock}
 							showUpdateIndicator={settings.showUpdateIndicator}
 							toggleUpdateIndicator={settings.toggleUpdateIndicator}
 							lowBatteryThreshold={settings.lowBatteryThreshold}
@@ -359,6 +361,8 @@ function SettingsApp() {
 						<OverlaysTab
 							volumeOverlayEnabled={settings.volumeOverlayEnabled}
 							toggleVolumeOverlay={settings.toggleVolumeOverlay}
+							hudInNotch={settings.hudInNotch}
+							toggleHudInNotch={settings.toggleHudInNotch}
 							volumeEdgeEnabled={settings.volumeEdgeEnabled}
 							toggleVolumeEdge={settings.toggleVolumeEdge}
 							brightnessOverlayEnabled={settings.brightnessOverlayEnabled}

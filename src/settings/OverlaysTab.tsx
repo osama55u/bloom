@@ -1,4 +1,4 @@
-import { Volume2, Sun, ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
+import { Volume2, Sun, ArrowLeftToLine, ArrowRightToLine, PanelTop } from "lucide-react";
 import { SettingRow } from "./SettingRow";
 import { t, useTranslation } from "../i18n";
 
@@ -11,6 +11,8 @@ interface OverlaysTabProps {
 	toggleBrightnessOverlay: () => void;
 	brightnessEdgeEnabled: boolean;
 	toggleBrightnessEdge: () => void;
+	hudInNotch: boolean;
+	toggleHudInNotch: () => void;
 }
 
 export function OverlaysTab({
@@ -21,7 +23,9 @@ export function OverlaysTab({
 	brightnessOverlayEnabled,
 	toggleBrightnessOverlay,
 	brightnessEdgeEnabled,
-	toggleBrightnessEdge
+	toggleBrightnessEdge,
+	hudInNotch,
+	toggleHudInNotch
 }: OverlaysTabProps) {
 	useTranslation();
 
@@ -29,6 +33,17 @@ export function OverlaysTab({
 		<>
 			<div className="setting-group-label">{t("settings.groups.overlays")}</div>
 			<div className="setting-group">
+				<SettingRow
+					icon={PanelTop}
+					label={t("settings.overlays.hudInNotch")}
+					desc={t("settings.overlays.hudInNotchDesc")}
+				>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={hudInNotch} onChange={toggleHudInNotch} />
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
 				<SettingRow
 					previewId="volume-hud"
 					icon={Volume2}

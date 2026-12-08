@@ -119,6 +119,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.appearance.scaleDesc` | Adjust desktop size ({{percent}}%) |
 | `settings.appearance.decreaseScale` | Decrease Scale |
 | `settings.appearance.increaseScale` | Increase Scale |
+| `settings.appearance.notchScale` | Notch Scale |
+| `settings.appearance.notchScaleDesc` | Size of the notch only ({{percent}}%) |
+| `settings.appearance.dockScale` | Dock Scale |
+| `settings.appearance.dockScaleDesc` | Size of the dock only ({{percent}}%) |
 
 ## Settings → Dock
 

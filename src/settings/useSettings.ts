@@ -17,6 +17,7 @@ import { useSettingsSync } from "../hooks/useSettingsSync";
 import { reloadIfMirrorWasStale } from "../hooks/settingsMirror";
 import { hexToHsl } from "../theme";
 import { waitForPendingSaves } from "./pendingSaves";
+import { DOCK_SCALE_KEY, NOTCH_SCALE_KEY, parseScopedScale, readScopedScale } from "../scale";
 import {
 	addCustomFolder,
 	removeCustomFolder,
@@ -190,6 +191,9 @@ export function useSettings() {
 	const [scale, setScale] = useState(() =>
 		parseFloat(localStorage.getItem("bloom-scale") || "1.0")
 	);
+	// Notch and dock scales; null follows `bloom-scale`.
+	const [notchScale, setNotchScale] = useState(() => readScopedScale(NOTCH_SCALE_KEY));
+	const [dockScale, setDockScale] = useState(() => readScopedScale(DOCK_SCALE_KEY));
 	const [themeMode, setThemeMode] = useState(
 		() => localStorage.getItem("bloom-theme-mode") || "dark"
 	);
@@ -283,6 +287,8 @@ export function useSettings() {
 
 			apply(getVal("bloom-temp-unit"), setTempUnitFahrenheit, (v) => v === "fahrenheit");
 			apply(getVal("bloom-scale"), setScale, parseFloat);
+			setNotchScale(parseScopedScale(getVal(NOTCH_SCALE_KEY)));
+			setDockScale(parseScopedScale(getVal(DOCK_SCALE_KEY)));
 			apply(getVal("bloom-low-battery-threshold"), setLowBatteryThreshold, parseInt);
 
 			apply(getVal("bloom-notch-mode"), setNotchMode, (v) => (v === "auto-hide" ? "smart" : v));
@@ -453,6 +459,14 @@ export function useSettings() {
 		"bloom-time-format-24h": setTimeFormat24h,
 		"bloom-low-battery-threshold": setLowBatteryThreshold,
 		"bloom-scale": setScale,
+		[NOTCH_SCALE_KEY]: {
+			set: (value: unknown) => setNotchScale(parseScopedScale(value)),
+			defaultValue: null
+		},
+		[DOCK_SCALE_KEY]: {
+			set: (value: unknown) => setDockScale(parseScopedScale(value)),
+			defaultValue: null
+		},
 		"bloom-temp-unit": (v) => setTempUnitFahrenheit(v === "fahrenheit"),
 		"bloom-auto-update": setAutoUpdate,
 		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
@@ -895,6 +909,16 @@ export function useSettings() {
 		saveSetting("bloom-scale", val.toString());
 	};
 
+	const handleNotchScaleChange = (val: number) => {
+		setNotchScale(val);
+		saveSetting(NOTCH_SCALE_KEY, val.toString());
+	};
+
+	const handleDockScaleChange = (val: number) => {
+		setDockScale(val);
+		saveSetting(DOCK_SCALE_KEY, val.toString());
+	};
+
 	const handleWidgetsChange = (config: WidgetConfig) => {
 		setStatusWidgets(config);
 		saveSetting("bloom-status-widgets", JSON.stringify(config));
@@ -1072,6 +1096,10 @@ export function useSettings() {
 		toggleUpdateIndicator,
 		scale,
 		handleScaleChange,
+		notchScale: notchScale ?? scale,
+		handleNotchScaleChange,
+		dockScale: dockScale ?? scale,
+		handleDockScaleChange,
 		cornersEnabled,
 		toggleCorners,
 		edgeShineEnabled,

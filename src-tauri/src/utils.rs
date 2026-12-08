@@ -1279,6 +1279,35 @@ pub fn get_bloom_scale(_app: &tauri::AppHandle) -> f64 {
         .unwrap_or(1.0)
 }
 
+/// The settings keys that change a window's scale; saving any of them
+/// re-registers the AppBars so the reserved screen space follows.
+pub const SCALE_SETTING_KEYS: [&str; 3] = ["bloom-scale", "bloom-notch-scale", "bloom-dock-scale"];
+
+/// A positive, finite scale parsed from a setting value.
+fn parse_scale(value: &str) -> Option<f64> {
+    value
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+}
+
+/// A window's own scale (`bloom-notch-scale` / `bloom-dock-scale`), falling
+/// back to the shared `bloom-scale` when it is unset or invalid.
+fn get_scoped_scale(app: &tauri::AppHandle, key: &str) -> f64 {
+    get_setting_str(app, key)
+        .and_then(|s| parse_scale(&s))
+        .unwrap_or_else(|| get_bloom_scale(app))
+}
+
+pub fn get_notch_scale(app: &tauri::AppHandle) -> f64 {
+    get_scoped_scale(app, "bloom-notch-scale")
+}
+
+pub fn get_dock_scale(app: &tauri::AppHandle) -> f64 {
+    get_scoped_scale(app, "bloom-dock-scale")
+}
+
 /// Read any string value from the settings cache. Returns None if the key is absent.
 pub fn get_setting_str(_app: &tauri::AppHandle, key: &str) -> Option<String> {
     let cache = crate::state::SETTINGS_CACHE.get()?;

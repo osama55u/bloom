@@ -30,6 +30,7 @@ import {
 } from "./dockApps";
 import { driveLetter, hideDrive, removeCustomFolder, type DockExtra } from "./dockExtras";
 import { createRegionSender, measureElements, padRect, type RegionRect } from "./windowRegion";
+import { DOCK_SCALE_KEY, parseScopedScale, readScopedScale } from "./scale";
 
 // Host processes (Edge/Chrome/Brave/ApplicationFrameHost) run every PWA/UWP
 // window, so their window title must be part of their identity — otherwise two
@@ -272,9 +273,12 @@ const Dock = memo(function Dock() {
 	const [popupBottom, setPopupBottom] = useState(56);
 	const pinnedItemsRef = useRef<AppInfo[]>([]);
 	const handleAppClickRef = useRef<(app: AppInfo) => void>(() => {});
-	const [scale, setScale] = useState(() =>
+	const [baseScale, setScale] = useState(() =>
 		parseFloat(localStorage.getItem("bloom-scale") || "1.0")
 	);
+	// The dock's own scale; null follows the shared `bloom-scale`.
+	const [dockScale, setDockScale] = useState(() => readScopedScale(DOCK_SCALE_KEY));
+	const scale = dockScale ?? baseScale;
 	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
 	const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
 	const updateDockRectRef = useRef<() => void>(() => {});
@@ -477,6 +481,7 @@ const Dock = memo(function Dock() {
 
 			const scaleVal = getVal("bloom-scale");
 			if (scaleVal !== null) setScale(parseFloat(scaleVal));
+			setDockScale(parseScopedScale(getVal(DOCK_SCALE_KEY)));
 
 			const pinned = await invoke<AppInfo[]>("load_pinned_apps");
 			setPinnedApps(pinned.map((a) => ({ ...a, is_pinned: true })));
@@ -559,6 +564,10 @@ const Dock = memo(function Dock() {
 		"bloom-dock-task-view": setDockTaskView,
 		"bloom-start-icon": setStartIcon,
 		"bloom-scale": setScale,
+		[DOCK_SCALE_KEY]: {
+			set: (value: unknown) => setDockScale(parseScopedScale(value)),
+			defaultValue: null
+		},
 		"bloom-language": {
 			set: (value) => setLocale(resolveLanguage(String(value))),
 			defaultValue: "system"

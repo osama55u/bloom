@@ -83,7 +83,11 @@
 			"scale": "UI & Font Scale",
 			"scaleDesc": "Adjust desktop size ({{percent}}%)",
 			"decreaseScale": "Decrease Scale",
-			"increaseScale": "Increase Scale"
+			"increaseScale": "Increase Scale",
+			"notchScale": "Notch Scale",
+			"notchScaleDesc": "Size of the notch only ({{percent}}%)",
+			"dockScale": "Dock Scale",
+			"dockScaleDesc": "Size of the dock only ({{percent}}%)"
 		},
 		"dock": {
 			"enabled": "Bloom Dock",

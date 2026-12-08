@@ -7,9 +7,37 @@ import {
 	Sun,
 	Square,
 	Maximize2,
+	PanelTop,
+	PanelBottom,
 	Sparkles
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { MAX_SCALE, MIN_SCALE } from "../scale";
+
+/** The minus / percent / plus control shared by every scale row. */
+function ScaleStepper({ value, onChange }: { value: number; onChange: (val: number) => void }) {
+	return (
+		<div className="scale-button-container">
+			<button
+				onClick={() => onChange(Math.max(MIN_SCALE, parseFloat((value - 0.1).toFixed(1))))}
+				disabled={value <= MIN_SCALE}
+				className="scale-adjust-btn"
+				title={t("settings.appearance.decreaseScale")}
+			>
+				—
+			</button>
+			<span className="scale-display-value">{Math.round(value * 100)}%</span>
+			<button
+				onClick={() => onChange(Math.min(MAX_SCALE, parseFloat((value + 0.1).toFixed(1))))}
+				disabled={value >= MAX_SCALE}
+				className="scale-adjust-btn"
+				title={t("settings.appearance.increaseScale")}
+			>
+				+
+			</button>
+		</div>
+	);
+}
 
 interface AppearanceTabProps {
 	themeMode: string;
@@ -28,6 +56,10 @@ interface AppearanceTabProps {
 	toggleEdgeShine: () => void;
 	scale: number;
 	handleScaleChange: (val: number) => void;
+	notchScale: number;
+	handleNotchScaleChange: (val: number) => void;
+	dockScale: number;
+	handleDockScaleChange: (val: number) => void;
 }
 
 export function AppearanceTab({
@@ -46,7 +78,11 @@ export function AppearanceTab({
 	edgeShineEnabled,
 	toggleEdgeShine,
 	scale,
-	handleScaleChange
+	handleScaleChange,
+	notchScale,
+	handleNotchScaleChange,
+	dockScale,
+	handleDockScaleChange
 }: AppearanceTabProps) {
 	useTranslation();
 	const showCustomColor = themeMode === "custom";
@@ -190,27 +226,25 @@ export function AppearanceTab({
 					icon={Maximize2}
 					label={t("settings.appearance.scale")}
 					desc={t("settings.appearance.scaleDesc", { percent: Math.round(scale * 100) })}
+				>
+					<ScaleStepper value={scale} onChange={handleScaleChange} />
+				</SettingRow>
+
+				<SettingRow
+					icon={PanelTop}
+					label={t("settings.appearance.notchScale")}
+					desc={t("settings.appearance.notchScaleDesc", { percent: Math.round(notchScale * 100) })}
+				>
+					<ScaleStepper value={notchScale} onChange={handleNotchScaleChange} />
+				</SettingRow>
+
+				<SettingRow
+					icon={PanelBottom}
+					label={t("settings.appearance.dockScale")}
+					desc={t("settings.appearance.dockScaleDesc", { percent: Math.round(dockScale * 100) })}
 					divider={false}
 				>
-					<div className="scale-button-container">
-						<button
-							onClick={() => handleScaleChange(Math.max(0.8, parseFloat((scale - 0.1).toFixed(1))))}
-							disabled={scale <= 0.8}
-							className="scale-adjust-btn"
-							title={t("settings.appearance.decreaseScale")}
-						>
-							—
-						</button>
-						<span className="scale-display-value">{Math.round(scale * 100)}%</span>
-						<button
-							onClick={() => handleScaleChange(Math.min(1.3, parseFloat((scale + 0.1).toFixed(1))))}
-							disabled={scale >= 1.3}
-							className="scale-adjust-btn"
-							title={t("settings.appearance.increaseScale")}
-						>
-							+
-						</button>
-					</div>
+					<ScaleStepper value={dockScale} onChange={handleDockScaleChange} />
 				</SettingRow>
 			</div>
 		</>

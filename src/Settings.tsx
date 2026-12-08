@@ -260,6 +260,10 @@ function SettingsApp() {
 							toggleEdgeShine={settings.toggleEdgeShine}
 							scale={settings.scale}
 							handleScaleChange={settings.handleScaleChange}
+							notchScale={settings.notchScale}
+							handleNotchScaleChange={settings.handleNotchScaleChange}
+							dockScale={settings.dockScale}
+							handleDockScaleChange={settings.handleDockScaleChange}
 						/>
 					)}
 					{activeTab === "notch" && (

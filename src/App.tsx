@@ -34,6 +34,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
+import { NOTCH_SCALE_KEY, parseScopedScale, readScopedScale } from "./scale";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { BluetoothPanel } from "./components/BluetoothPanel";
@@ -635,9 +636,12 @@ function App() {
 	const isOpenRef = useRef(false);
 	isOpenRef.current = isOpen;
 	const [isReady, setIsReady] = useState(false);
-	const [scale, setScale] = useState(() =>
+	const [baseScale, setScale] = useState(() =>
 		parseFloat(localStorage.getItem("bloom-scale") || "1.0")
 	);
+	// The notch's own scale; null follows the shared `bloom-scale`.
+	const [notchScale, setNotchScale] = useState(() => readScopedScale(NOTCH_SCALE_KEY));
+	const scale = notchScale ?? baseScale;
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
@@ -1263,6 +1267,7 @@ function App() {
 
 				const scaleVal = getVal("bloom-scale");
 				if (scaleVal !== null) setScale(parseFloat(scaleVal));
+				setNotchScale(parseScopedScale(getVal(NOTCH_SCALE_KEY)));
 
 				const widgetsVal = getVal("bloom-status-widgets");
 				if (widgetsVal) {
@@ -1340,6 +1345,10 @@ function App() {
 			"bloom-corners-enabled": setSettingsCornersEnabled,
 			"bloom-edge-shine-enabled": setEdgeShineEnabled,
 			"bloom-scale": setScale,
+			[NOTCH_SCALE_KEY]: {
+				set: (value: unknown) => setNotchScale(parseScopedScale(value)),
+				defaultValue: null
+			},
 			"bloom-low-battery-threshold": setLowBatteryThreshold,
 			"bloom-dock-enabled": setDockEnabled,
 			"bloom-dock-mode": setDockMode,

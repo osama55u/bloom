@@ -3440,7 +3440,7 @@ pub async fn capture_window_thumbnail(
             // Never restore a minimized window to capture it: that briefly
             // un-minimizes it on screen. Thumbnails are kept warm by the
             // minimize/focus window hooks, so minimized windows normally have
-            // a cached image already; without one we simply show no preview.
+            // a cached image already; without one DWM's last frame is used.
             let cached_img = if let Some(cache) = crate::state::THUMBNAIL_CACHE.get() {
                 cache
                     .lock()
@@ -3449,7 +3449,13 @@ pub async fn capture_window_thumbnail(
             } else {
                 None
             };
-            return cached_img.map(|img| (img, focus_time));
+            if let Some(img) = cached_img {
+                return Some((img, focus_time));
+            }
+            // Never seen open: DWM's last frame of it, without restoring it.
+            let img = crate::utils::capture_minimized_to_base64(hwnd, max_width, max_height)?;
+            crate::services::cache_thumbnail(hwnd_key, img.clone());
+            return Some((img, focus_time));
         }
 
         let result = crate::utils::capture_hwnd_to_base64(hwnd, max_width, max_height);

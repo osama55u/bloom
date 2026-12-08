@@ -185,6 +185,24 @@ body {
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
+/* A minimized window without a picture yet. */
+.preview-placeholder {
+	width: 160px;
+	height: 100px;
+	border-radius: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(255, 255, 255, 0.06);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+	color: rgba(255, 255, 255, 0.45);
+}
+
+.preview-placeholder svg {
+	width: 32px;
+	height: 32px;
+}
+
 .preview-label {
 	color: rgba(255, 255, 255, 0.9);
 	font-size: 12px;

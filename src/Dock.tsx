@@ -2,7 +2,7 @@ import { t, tCount, useTranslation, resolveLanguage, setLocale } from "./i18n";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronUp } from "lucide-react";
+import { AppWindow, ChevronUp } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import "./Dock.css";
 import { EdgeSurface } from "./components/EdgeSurface";
@@ -249,6 +249,10 @@ const Dock = memo(function Dock() {
 	const [dockMagnification, setDockMagnification] = useState(
 		() => localStorage.getItem("bloom-dock-magnification") !== "false"
 	);
+	// Name labels above hovered icons; off unless turned on.
+	const [dockAppNames, setDockAppNames] = useState(
+		() => localStorage.getItem("bloom-dock-app-names") === "true"
+	);
 	const [dockAdaptive, setDockAdaptive] = useState(
 		() => localStorage.getItem("bloom-dock-adaptive") === "true"
 	);
@@ -266,7 +270,8 @@ const Dock = memo(function Dock() {
 	const [isMaximized, setIsMaximized] = useState(false);
 	const [previewData, setPreviewData] = useState<{
 		id: string;
-		previews: { hwnd: number; title: string; image: string }[];
+		// No image for a minimized window Bloom never saw open.
+		previews: { hwnd: number; title: string; image: string | null }[];
 	} | null>(null);
 	const [isDockHovered, setIsDockHovered] = useState(false);
 	const [isEdgeHovered, setIsEdgeHovered] = useState(false);
@@ -504,6 +509,7 @@ const Dock = memo(function Dock() {
 			const separator = getVal("bloom-dock-separator-enabled", "true");
 			setDockSeparatorEnabled(separator === "true");
 			setDockMagnification(getVal("bloom-dock-magnification", "true") !== "false");
+			setDockAppNames(getVal("bloom-dock-app-names", "false") === "true");
 
 			const adaptive = getVal("bloom-dock-adaptive", "false");
 			setDockAdaptive(adaptive === "true");
@@ -597,6 +603,7 @@ const Dock = memo(function Dock() {
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-dock-magnification": setDockMagnification,
+		"bloom-dock-app-names": { set: setDockAppNames, defaultValue: false },
 		"bloom-dock-adaptive": setDockAdaptive,
 		"bloom-dock-task-view": setDockTaskView,
 		"bloom-start-icon": setStartIcon,
@@ -1573,15 +1580,13 @@ const Dock = memo(function Dock() {
 										return { hwnd, title, image, lastFocused };
 									}
 								} catch {}
-								return null;
+								// Still listed, without a picture: a minimized window
+								// can't be captured until it has been open once.
+								return { hwnd, title, image: null as string | null, lastFocused: 0 };
 							})
 						);
 
 						const captured = results
-							.filter(
-								(r): r is { hwnd: number; title: string; image: string; lastFocused: number } =>
-									r !== null
-							)
 							.sort((a, b) => b.lastFocused - a.lastFocused)
 							.map(({ hwnd, title, image }) => ({ hwnd, title, image }));
 
@@ -1765,7 +1770,7 @@ const Dock = memo(function Dock() {
 				handleExtraClick(extra);
 			}}
 		>
-			{hoveredApp === extra.id && <div className="tooltip">{extra.name}</div>}
+			{dockAppNames && hoveredApp === extra.id && <div className="tooltip">{extra.name}</div>}
 			<motion.div
 				className="dock-icon"
 				variants={iconVariants}
@@ -1877,8 +1882,9 @@ const Dock = memo(function Dock() {
 											setPressedApp(null);
 										}}
 									>
-										{(!dockPreviewEnabled ||
-											(dockPreviewEnabled && hoveredApp === itemKey(startItem))) && (
+										{dockAppNames &&
+											(!dockPreviewEnabled ||
+												(dockPreviewEnabled && hoveredApp === itemKey(startItem))) && (
 											<div className="tooltip">{t("dock.tooltip.start")}</div>
 										)}
 										<motion.div
@@ -1930,7 +1936,7 @@ const Dock = memo(function Dock() {
 											setPressedApp(null);
 										}}
 									>
-										{(!dockPreviewEnabled || hoveredApp === "task-view") && (
+										{dockAppNames && (!dockPreviewEnabled || hoveredApp === "task-view") && (
 											<div className="tooltip">{t("ui.dock.taskView")}</div>
 										)}
 										<motion.div
@@ -2037,10 +2043,16 @@ const Dock = memo(function Dock() {
 																			className="preview-item"
 																			onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
 																		>
-																			<img
-																				src={prev.image}
-																				alt={t("dock.preview.imageAlt", { index: idx })}
-																			/>
+																			{prev.image ? (
+																				<img
+																					src={prev.image}
+																					alt={t("dock.preview.imageAlt", { index: idx })}
+																				/>
+																			) : (
+																				<div className="preview-placeholder" aria-hidden="true">
+																					<AppWindow />
+																				</div>
+																			)}
 																			<div className="preview-label">{prev.title || app.name}</div>
 																			<button
 																				className="preview-close-btn"
@@ -2068,8 +2080,9 @@ const Dock = memo(function Dock() {
 												</AnimatePresence>
 
 												{/* Fallback to text tooltip if previews are disabled, app isn't running, or preview failed to load */}
-												{(!dockPreviewEnabled ||
-													(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
+												{dockAppNames &&
+													(!dockPreviewEnabled ||
+														(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
 													<div className="tooltip">{app.name}</div>
 												)}
 												<motion.div
@@ -2214,10 +2227,16 @@ const Dock = memo(function Dock() {
 																	className="preview-item"
 																	onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
 																>
-																	<img
-																		src={prev.image}
-																		alt={t("dock.preview.imageAlt", { index: idx })}
-																	/>
+																	{prev.image ? (
+																		<img
+																			src={prev.image}
+																			alt={t("dock.preview.imageAlt", { index: idx })}
+																		/>
+																	) : (
+																		<div className="preview-placeholder" aria-hidden="true">
+																			<AppWindow />
+																		</div>
+																	)}
 																	<div className="preview-label">{prev.title || app.name}</div>
 																	<button
 																		className="preview-close-btn"
@@ -2243,8 +2262,9 @@ const Dock = memo(function Dock() {
 													</motion.div>
 												)}
 										</AnimatePresence>
-										{(!dockPreviewEnabled ||
-											(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
+										{dockAppNames &&
+											(!dockPreviewEnabled ||
+												(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
 											<div className="tooltip">{app.name}</div>
 										)}
 										<motion.div

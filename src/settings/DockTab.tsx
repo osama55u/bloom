@@ -22,6 +22,7 @@ import {
 	FolderPlus,
 	Plus,
 	X,
+	Tag,
 	ZoomIn
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
@@ -124,6 +125,8 @@ interface DockTabProps {
 	toggleDockSeparator: () => void;
 	dockMagnification: boolean;
 	toggleDockMagnification: () => void;
+	dockAppNames: boolean;
+	toggleDockAppNames: () => void;
 	dockAdaptive: boolean;
 	toggleDockAdaptive: () => void;
 	dockWinNumberEnabled: boolean;
@@ -166,6 +169,8 @@ export function DockTab({
 	toggleDockSeparator,
 	dockMagnification,
 	toggleDockMagnification,
+	dockAppNames,
+	toggleDockAppNames,
 	dockAdaptive,
 	toggleDockAdaptive,
 	dockWinNumberEnabled,
@@ -330,6 +335,18 @@ export function DockTab({
 									checked={dockSeparatorEnabled}
 									onChange={toggleDockSeparator}
 								/>
+								<span className="slider"></span>
+							</label>
+						</SettingRow>
+
+						<SettingRow
+							previewId="app-names"
+							icon={Tag}
+							label={t("ui.dockTab.appNames")}
+							desc={t("ui.dockTab.appNamesDesc")}
+						>
+							<label className="toggle-switch">
+								<input type="checkbox" checked={dockAppNames} onChange={toggleDockAppNames} />
 								<span className="slider"></span>
 							</label>
 						</SettingRow>

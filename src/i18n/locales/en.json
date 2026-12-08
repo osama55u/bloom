@@ -644,6 +644,8 @@
 			"keepAppsInTheDockWhenTheyCloseToThe": "Keep apps in the dock when they close to the system tray",
 			"appSeparator": "App Separator",
 			"showADividerBeforeUnpinnedApps": "Show a divider before unpinned apps",
+			"appNames": "App Names",
+			"appNamesDesc": "Show an app's name above its icon on hover",
 			"magnification": "Magnification",
 			"magnificationDesc": "Icons grow under the cursor and bounce when clicked",
 			"showTheTaskViewButtonBesideStart": "Show the Task View button beside Start",

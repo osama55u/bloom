@@ -1557,17 +1557,9 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
     unsafe {
         use windows::Win32::Foundation::RECT;
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
-        use windows::Win32::Graphics::Gdi::{
-            CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-            ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC,
-        };
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowPlacement, IsWindow, WINDOWPLACEMENT,
         };
-        #[link(name = "user32")]
-        extern "system" {
-            pub fn PrintWindow(hwnd: HWND, hdcBlt: HDC, nFlags: u32) -> i32;
-        }
 
         if !IsWindow(Some(hwnd)).as_bool() {
             return None;
@@ -1600,6 +1592,29 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
         }
         if width <= 100 || height <= 100 || width > 7680 || height > 4320 {
             return None;
+        }
+
+        print_window_to_base64(hwnd, width, height, max_width, max_height)
+    }
+}
+
+/// Prints `hwnd` at `width` x `height` pixels into a PNG data URI, scaled
+/// down to fit `max_width` x `max_height`.
+fn print_window_to_base64(
+    hwnd: HWND,
+    width: i32,
+    height: i32,
+    max_width: u32,
+    max_height: u32,
+) -> Option<String> {
+    unsafe {
+        use windows::Win32::Graphics::Gdi::{
+            CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+            ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC,
+        };
+        #[link(name = "user32")]
+        extern "system" {
+            pub fn PrintWindow(hwnd: HWND, hdcBlt: HDC, nFlags: u32) -> i32;
         }
 
         let hdc_screen = GetDC(None);
@@ -1688,6 +1703,136 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
         let _ = DeleteDC(hdc_mem);
         ReleaseDC(None, hdc_screen);
 
+        result
+    }
+}
+
+/// Captures a minimized window. It has no size on screen, so PrintWindow
+/// can't draw it, and restoring it would show it. DWM still keeps its last
+/// frame (the taskbar's and Alt+Tab's previews use it), so that frame is drawn
+/// as a DWM thumbnail into a hidden helper window placed off every screen,
+/// and the helper is printed instead. The window itself is left alone.
+pub fn capture_minimized_to_base64(
+    source: HWND,
+    max_width: u32,
+    max_height: u32,
+) -> Option<String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Foundation::{LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Graphics::Dwm::{
+        DwmQueryThumbnailSourceSize, DwmRegisterThumbnail, DwmUnregisterThumbnail,
+        DwmUpdateThumbnailProperties, DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY,
+        DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
+    };
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics,
+        PeekMessageW, RegisterClassW, SetWindowPos, ShowWindow, TranslateMessage, MSG, PM_REMOVE,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
+        WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    };
+
+    unsafe extern "system" fn host_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+    static REGISTERED: AtomicBool = AtomicBool::new(false);
+
+    unsafe {
+        let instance = GetModuleHandleW(None).ok()?;
+        let class = windows::core::w!("BloomThumbnailHost");
+        if !REGISTERED.swap(true, Ordering::AcqRel) {
+            let window_class = WNDCLASSW {
+                lpfnWndProc: Some(host_proc),
+                hInstance: instance.into(),
+                lpszClassName: class,
+                ..Default::default()
+            };
+            RegisterClassW(&window_class);
+        }
+        let helper = CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class,
+            windows::core::w!(""),
+            WS_POPUP,
+            0,
+            0,
+            320,
+            200,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )
+        .ok()?;
+
+        let result = (|| {
+            let thumbnail = DwmRegisterThumbnail(helper, source).ok()?;
+            let captured = (|| {
+                let size = DwmQueryThumbnailSourceSize(thumbnail).ok()?;
+                if size.cx <= 0 || size.cy <= 0 {
+                    return None;
+                }
+                // Twice the preview's box, so the result stays sharp after
+                // the capture scales it down.
+                let fit = (f64::from(max_width * 2) / f64::from(size.cx))
+                    .min(f64::from(max_height * 2) / f64::from(size.cy))
+                    .min(1.0);
+                let width = (f64::from(size.cx) * fit).round() as i32;
+                let height = (f64::from(size.cy) * fit).round() as i32;
+                // Left of and above every monitor, so it is never seen.
+                let x = GetSystemMetrics(SM_XVIRTUALSCREEN) - width - 400;
+                let y = GetSystemMetrics(SM_YVIRTUALSCREEN) - height - 400;
+                SetWindowPos(
+                    helper,
+                    None,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                )
+                .ok()?;
+                let properties = DWM_THUMBNAIL_PROPERTIES {
+                    dwFlags: DWM_TNP_RECTDESTINATION
+                        | DWM_TNP_VISIBLE
+                        | DWM_TNP_OPACITY
+                        | DWM_TNP_SOURCECLIENTAREAONLY,
+                    rcDestination: RECT {
+                        left: 0,
+                        top: 0,
+                        right: width,
+                        bottom: height,
+                    },
+                    opacity: 255,
+                    fVisible: true.into(),
+                    fSourceClientAreaOnly: false.into(),
+                    ..Default::default()
+                };
+                DwmUpdateThumbnailProperties(thumbnail, &properties).ok()?;
+                let _ = ShowWindow(helper, SW_SHOWNOACTIVATE);
+                // DWM composes the thumbnail on its next frames.
+                let start = std::time::Instant::now();
+                let mut message = MSG::default();
+                while start.elapsed() < std::time::Duration::from_millis(300) {
+                    while PeekMessageW(&mut message, Some(helper), 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&message);
+                        DispatchMessageW(&message);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+                // Its own size, not its DWM bounds: those can differ by the
+                // display scale.
+                print_window_to_base64(helper, width, height, max_width, max_height)
+            })();
+            let _ = DwmUnregisterThumbnail(thumbnail);
+            captured
+        })();
+        let _ = DestroyWindow(helper);
         result
     }
 }

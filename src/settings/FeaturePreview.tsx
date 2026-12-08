@@ -631,6 +631,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 				"task-view": "dock",
 				"app-separator": "dock",
 				magnification: "dock",
+				"app-names": "dock",
 				"win-number-shortcuts": "dock",
 				"adaptive-mode": "dock",
 				"start-menu-icon": "dock",

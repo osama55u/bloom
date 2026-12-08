@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { edgeSurfaceContour, resolveCornerRadius } from "./edgeSurfaceContour";
+import { edgeSurfaceContour, resolveCornerRadius, type FlareShape } from "./edgeSurfaceContour";
 import "./EdgeSurface.css";
 
 type Edge = "top" | "bottom" | "left" | "right";
@@ -9,6 +9,8 @@ interface EdgeSurfaceProps {
 	edge: Edge;
 	/** Show the concave flares that bridge the pill to the edge. */
 	flares?: boolean;
+	/** How the flares curve into the edge (top/bottom surfaces only). */
+	flareShape?: FlareShape;
 	/** Draw one continuous reflective contour around the surface. */
 	reflective?: boolean;
 	/** UI zoom/scale, in addition to the monitor's device pixel ratio. */
@@ -19,6 +21,7 @@ interface EdgeSurfaceProps {
 export function EdgeSurface({
 	edge,
 	flares = true,
+	flareShape = "soft",
 	reflective = false,
 	resolutionScale = 1
 }: EdgeSurfaceProps) {
@@ -76,7 +79,7 @@ export function EdgeSurface({
 				paletteDirty = false;
 			}
 			const ratio = window.devicePixelRatio * Math.max(1, resolutionScale);
-			const pathData = edgeSurfaceContour(width, height, radii, edge, flares);
+			const pathData = edgeSurfaceContour(width, height, radii, edge, flares, flareShape);
 			const geometry = [pathData, ratio, ...colors].join("|");
 			if (geometry === previousGeometry) return;
 			previousGeometry = geometry;
@@ -197,12 +200,12 @@ export function EdgeSurface({
 			parent.removeEventListener("transitioncancel", onTransitionEnd);
 			window.removeEventListener("resize", invalidate);
 		};
-	}, [edge, flares, reflective, resolutionScale]);
+	}, [edge, flares, flareShape, reflective, resolutionScale]);
 
 	return (
 		<div
 			ref={surfaceRef}
-			className={`edge-surface edge-surface--${edge}${flares ? " show-flares" : ""}`}
+			className={`edge-surface edge-surface--${edge}${flares ? " show-flares" : ""}${flareShape === "tight" ? " edge-surface--tight-flares" : ""}`}
 			aria-hidden="true"
 		>
 			<span className="edge-surface-flare edge-surface-flare--start" />

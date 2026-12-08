@@ -124,6 +124,21 @@
 	);
 }
 
+/* Tight flares: an 8px quarter circle (laptop camera notch) that meets the
+   edge 5px out from the pill; the rest of the 13px box stays empty. Keep the
+   radius in sync with TIGHT_FLARE_RADIUS in edgeSurfaceContour.ts. */
+.edge-surface--tight-flares.edge-surface--top .edge-surface-flare,
+.edge-surface--tight-flares.edge-surface--bottom .edge-surface-flare {
+	clip-path: shape(
+		from 5px 0,
+		curve to 13px 8px with 9.42px 0 / 13px 3.58px,
+		line to 13px 13px,
+		line to 14px 13px,
+		line to 14px 0,
+		close
+	);
+}
+
 /* Drawn as the left edge's top flare. */
 .edge-surface--left .edge-surface-flare,
 .edge-surface--right .edge-surface-flare {

@@ -17,6 +17,24 @@ pub struct ShelfPreview {
     pub text: Option<String>,
     /// The item is a folder (for its placeholder icon).
     pub folder: bool,
+    /// File size in bytes (not for folders).
+    pub size: Option<u64>,
+    /// Pixel size of an image file.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+impl ShelfPreview {
+    pub fn empty() -> Self {
+        ShelfPreview {
+            thumb: None,
+            text: None,
+            folder: false,
+            size: None,
+            width: None,
+            height: None,
+        }
+    }
 }
 
 /// How much opening text a tile shows; it has room for about eight lines.
@@ -25,7 +43,7 @@ const TEXT_PREVIEW_CHARS: usize = 400;
 /// document body).
 const MAX_ENTRY_BYTES: u64 = 8 * 1024 * 1024;
 
-const IMAGE_EXTS: &[&str] = &[
+pub(crate) const IMAGE_EXTS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff",
 ];
 /// Office Open XML and OpenDocument files: zip archives that may carry a
@@ -47,10 +65,11 @@ pub fn preview(path: &str) -> ShelfPreview {
     if folder {
         return ShelfPreview {
             thumb: shell_thumbnail(path),
-            text: None,
             folder,
+            ..ShelfPreview::empty()
         };
     }
+    let size = std::fs::metadata(p).ok().map(|m| m.len());
     let ext = p
         .extension()
         .and_then(|e| e.to_str())
@@ -59,7 +78,10 @@ pub fn preview(path: &str) -> ShelfPreview {
     let ext = ext.as_str();
 
     let mut text = None;
+    let mut dimensions = None;
     let thumb = if IMAGE_EXTS.contains(&ext) {
+        // Read from the header alone; cheap even for large photos.
+        dimensions = image::image_dimensions(p).ok();
         image_thumbnail(p)
     } else if ext == "pdf" {
         pdf_thumbnail(path)
@@ -88,6 +110,9 @@ pub fn preview(path: &str) -> ShelfPreview {
         thumb,
         text,
         folder,
+        size,
+        width: dimensions.map(|(w, _)| w),
+        height: dimensions.map(|(_, h)| h),
     }
 }
 

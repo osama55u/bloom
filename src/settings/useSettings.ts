@@ -66,6 +66,7 @@ export function useSettings() {
 	const [calendarEnabled, setCalendarEnabled] = useState(true);
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
+	const [screenshotsEnabled, setScreenshotsEnabled] = useState(true);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -256,6 +257,7 @@ export function useSettings() {
 			apply(getVal("bloom-calendar-monday-first"), setCalendarMondayFirst, readBool);
 			apply(getVal("bloom-notch-command-center-enabled"), setControlsPanelEnabled, readBool);
 			apply(getVal("bloom-notch-devices-enabled"), setDevicesPanelEnabled, readBool);
+			apply(getVal("bloom-screenshots-in-notch"), setScreenshotsEnabled, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
@@ -457,6 +459,7 @@ export function useSettings() {
 		"bloom-calendar-monday-first": setCalendarMondayFirst,
 		"bloom-notch-command-center-enabled": setControlsPanelEnabled,
 		"bloom-notch-devices-enabled": setDevicesPanelEnabled,
+		"bloom-screenshots-in-notch": setScreenshotsEnabled,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
@@ -661,6 +664,12 @@ export function useSettings() {
 		if (!next && enabledPanelCount <= 1) return;
 		setDevicesPanelEnabled(next);
 		saveSetting("bloom-notch-devices-enabled", String(next));
+	};
+
+	const toggleScreenshots = () => {
+		const next = !screenshotsEnabled;
+		setScreenshotsEnabled(next);
+		saveSetting("bloom-screenshots-in-notch", String(next));
 	};
 
 	const toggleTimerSound = () => {
@@ -1165,6 +1174,8 @@ export function useSettings() {
 		toggleControlsPanel,
 		devicesPanelEnabled,
 		toggleDevicesPanel,
+		screenshotsEnabled,
+		toggleScreenshots,
 		enabledPanelCount,
 		timerSoundEnabled,
 		toggleTimerSound,

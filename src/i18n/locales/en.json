@@ -241,6 +241,10 @@
 		}
 	},
 	"notch": {
+		"tabs": {
+			"label": "Notch sections",
+			"files": "Files"
+		},
 		"notification": {
 			"open": "Open",
 			"dismiss": "Dismiss",
@@ -299,6 +303,42 @@
 			"volume": "Volume",
 			"brightness": "Brightness"
 		}
+	},
+	"shelf": {
+		"select": "Select files",
+		"dragAll": "Drag all files out",
+		"clear": "Clear the tray",
+		"folder": "Folder",
+		"text": "Text",
+		"zip": "Zip",
+		"convert": "Convert",
+		"toPng": "To PNG",
+		"toJpg": "To JPG",
+		"toPdf": "To PDF",
+		"shrink": "Shrink image",
+		"dragOut": "Drag out",
+		"dragOutHint": "Press and drag to take the selected files",
+		"selectedCount_one": "{{count}} selected",
+		"selectedCount_other": "{{count}} selected",
+		"selectFilesFirst": "Select files first",
+		"zipped": "Zip file added to the tray",
+		"convertedCount_one": "{{count}} converted file added",
+		"convertedCount_other": "{{count}} converted files added",
+		"actionFailed": "That didn't work"
+	},
+	"screenshots": {
+		"tab": "Screenshots",
+		"saved": "Screenshot saved",
+		"copy": "Copy",
+		"copied": "Copied",
+		"editInPaint": "Edit in Paint",
+		"openInSnippingTool": "Open in Snipping Tool",
+		"openFolder": "Open the Screenshots folder",
+		"snip": "Take a screenshot",
+		"empty": "No screenshots yet",
+		"emptyHint": "Press Win+Shift+S to take one",
+		"justNow": "Just now",
+		"new": "New"
 	},
 	"weather": {
 		"conditions": {
@@ -642,6 +682,8 @@
 			"quickTogglesWiFiAndBluetooth": "Quick toggles, Wi-Fi and Bluetooth",
 			"connectedDevices": "Connected Devices",
 			"batteriesAndAudioOfYourConnectedDevices": "Batteries and audio of your connected devices",
+			"screenshots": "Screenshots",
+			"screenshotsDesc": "Your newest screenshots, with a short preview when you take one",
 			"rememberLastPanel": "Remember Last Panel",
 			"reopenThePanelYouLastUsedTurnOffToChoose": "Reopen the panel you last used; turn off to choose a fixed default",
 			"defaultPanel": "Default Panel",

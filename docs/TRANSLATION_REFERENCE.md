@@ -311,6 +311,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `dock.toast.setIconFailed` | Failed to set icon |
 | `dock.toast.actionFailed` | Could not complete this action. |
 
+## Notch → Tabs
+
+| Reference key | English text |
+| --- | --- |
+| `notch.tabs.label` | Notch sections |
+| `notch.tabs.files` | Files |
+
 ## Notch → Notification
 
 | Reference key | English text |
@@ -383,6 +390,48 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.restartBloom` | Restart Bloom |
 | `notch.commandCenter.volume` | Volume |
 | `notch.commandCenter.brightness` | Brightness |
+
+## Shelf
+
+| Reference key | English text |
+| --- | --- |
+| `shelf.select` | Select files |
+| `shelf.dragAll` | Drag all files out |
+| `shelf.clear` | Clear the tray |
+| `shelf.folder` | Folder |
+| `shelf.text` | Text |
+| `shelf.zip` | Zip |
+| `shelf.convert` | Convert |
+| `shelf.toPng` | To PNG |
+| `shelf.toJpg` | To JPG |
+| `shelf.toPdf` | To PDF |
+| `shelf.shrink` | Shrink image |
+| `shelf.dragOut` | Drag out |
+| `shelf.dragOutHint` | Press and drag to take the selected files |
+| `shelf.selectedCount_one` | {{count}} selected |
+| `shelf.selectedCount_other` | {{count}} selected |
+| `shelf.selectFilesFirst` | Select files first |
+| `shelf.zipped` | Zip file added to the tray |
+| `shelf.convertedCount_one` | {{count}} converted file added |
+| `shelf.convertedCount_other` | {{count}} converted files added |
+| `shelf.actionFailed` | That didn't work |
+
+## Screenshots
+
+| Reference key | English text |
+| --- | --- |
+| `screenshots.tab` | Screenshots |
+| `screenshots.saved` | Screenshot saved |
+| `screenshots.copy` | Copy |
+| `screenshots.copied` | Copied |
+| `screenshots.editInPaint` | Edit in Paint |
+| `screenshots.openInSnippingTool` | Open in Snipping Tool |
+| `screenshots.openFolder` | Open the Screenshots folder |
+| `screenshots.snip` | Take a screenshot |
+| `screenshots.empty` | No screenshots yet |
+| `screenshots.emptyHint` | Press Win+Shift+S to take one |
+| `screenshots.justNow` | Just now |
+| `screenshots.new` | New |
 
 ## Weather → Conditions
 
@@ -778,6 +827,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.notchTab.quickTogglesWiFiAndBluetooth` | Quick toggles, Wi-Fi and Bluetooth |
 | `ui.notchTab.connectedDevices` | Connected Devices |
 | `ui.notchTab.batteriesAndAudioOfYourConnectedDevices` | Batteries and audio of your connected devices |
+| `ui.notchTab.screenshots` | Screenshots |
+| `ui.notchTab.screenshotsDesc` | Your newest screenshots, with a short preview when you take one |
 | `ui.notchTab.rememberLastPanel` | Remember Last Panel |
 | `ui.notchTab.reopenThePanelYouLastUsedTurnOffToChoose` | Reopen the panel you last used; turn off to choose a fixed default |
 | `ui.notchTab.defaultPanel` | Default Panel |

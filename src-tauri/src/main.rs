@@ -11,9 +11,11 @@ mod i18n;
 mod jack;
 mod notifications;
 mod onboarding;
+mod screenshots;
 mod services;
 mod settings_window;
 mod shelf;
+mod shelf_actions;
 mod shelf_preview;
 mod state;
 mod tray;
@@ -124,6 +126,11 @@ fn main() {
             agent_alerts::test_agent_alert,
             agent_alerts::agent_alerts_quiet,
             notifications::open_notification_app,
+            screenshots::list_screenshots,
+            screenshots::copy_screenshot,
+            screenshots::open_screenshots_folder,
+            screenshots::start_screen_snip,
+            screenshots::open_screenshot_in,
             hide_native_osd,
             open_settings_window,
             close_settings_window,
@@ -166,6 +173,8 @@ fn main() {
             shelf_drag_icon,
             shelf_prune,
             shelf_open,
+            shelf_actions::shelf_zip,
+            shelf_actions::shelf_convert,
             get_active_windows,
             get_tray_apps,
             show_tray_context_menu,
@@ -411,6 +420,7 @@ fn main() {
             usb::setup_usb_notifications(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
             notifications::setup_notification_worker(app.handle().clone());
+            screenshots::setup_screenshot_worker(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

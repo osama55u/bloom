@@ -416,6 +416,40 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `shelf.convertedCount_other` | {{count}} converted files added |
 | `shelf.actionFailed` | That didn't work |
 
+## Menubar
+
+| Reference key | English text |
+| --- | --- |
+| `menubar.settings` | Settings |
+| `menubar.notes` | Notes |
+| `menubar.windowsMenu` | Windows menu |
+| `menubar.window` | Window |
+| `menubar.moreIcons` | More icons |
+| `menubar.controlCenter` | Control center |
+| `menubar.search` | Search |
+| `menubar.aboutThisPc` | About this PC |
+| `menubar.windowsSettings` | Windows Settings |
+| `menubar.bloomSettings` | Bloom Settings |
+| `menubar.taskManager` | Task Manager |
+| `menubar.sleep` | Sleep |
+| `menubar.restart` | Restart |
+| `menubar.confirmRestart` | Click again to restart |
+| `menubar.shutDown` | Shut down |
+| `menubar.confirmShutdown` | Click again to shut down |
+| `menubar.lock` | Lock screen |
+| `menubar.signOut` | Sign out |
+| `menubar.confirmSignOut` | Click again to sign out |
+| `menubar.newWindow` | New window |
+| `menubar.showInExplorer` | Show in Explorer |
+| `menubar.hideApp` | Hide {{name}} |
+| `menubar.quitApp` | Quit {{name}} |
+| `menubar.minimize` | Minimize |
+| `menubar.maximize` | Maximize |
+| `menubar.restore` | Restore |
+| `menubar.snapLeft` | Snap left |
+| `menubar.snapRight` | Snap right |
+| `menubar.closeWindow` | Close window |
+
 ## Screenshots
 
 | Reference key | English text |
@@ -831,6 +865,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.notchTab.batteriesAndAudioOfYourConnectedDevices` | Batteries and audio of your connected devices |
 | `ui.notchTab.screenshots` | Screenshots |
 | `ui.notchTab.screenshotsDesc` | Your newest screenshots, with a short preview when you take one |
+| `ui.notchTab.menuBar` | Menu Bar |
+| `ui.notchTab.menuBarDesc` | A transparent bar beside the notch with app menus, tray icons, status and the clock |
 | `ui.notchTab.rememberLastPanel` | Remember Last Panel |
 | `ui.notchTab.reopenThePanelYouLastUsedTurnOffToChoose` | Reopen the panel you last used; turn off to choose a fixed default |
 | `ui.notchTab.defaultPanel` | Default Panel |

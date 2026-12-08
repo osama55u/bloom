@@ -9,6 +9,7 @@ mod diagnostics;
 mod dock_extras;
 mod i18n;
 mod jack;
+mod menubar;
 mod notifications;
 mod onboarding;
 mod screenshots;
@@ -132,6 +133,16 @@ fn main() {
             screenshots::open_screenshots_folder,
             screenshots::start_screen_snip,
             screenshots::open_screenshot_in,
+            menubar::menubar_foreground,
+            menubar::menubar_network,
+            menubar::set_menubar_enabled,
+            menubar::set_menubar_raised,
+            menubar::menubar_window_action,
+            menubar::menubar_power,
+            menubar::menubar_open_settings_page,
+            menubar::menubar_show_in_explorer,
+            menubar::menubar_open_panel,
+            menubar::menubar_open_sticky_notes,
             hide_native_osd,
             open_settings_window,
             close_settings_window,
@@ -422,6 +433,7 @@ fn main() {
             jack::setup_jack_notifications(app.handle().clone());
             notifications::setup_notification_worker(app.handle().clone());
             screenshots::setup_screenshot_worker(app.handle().clone());
+            menubar::setup(app.handle());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

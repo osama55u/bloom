@@ -43,6 +43,8 @@ interface NotchTabProps {
 	toggleDevicesPanel: () => void;
 	screenshotsEnabled: boolean;
 	toggleScreenshots: () => void;
+	menuBarEnabled: boolean;
+	toggleMenuBar: () => void;
 	enabledPanelCount: number;
 	notchRememberPanel: boolean;
 	toggleNotchRememberPanel: () => void;
@@ -97,6 +99,8 @@ export function NotchTab({
 	toggleDevicesPanel,
 	screenshotsEnabled,
 	toggleScreenshots,
+	menuBarEnabled,
+	toggleMenuBar,
 	enabledPanelCount,
 	notchRememberPanel,
 	toggleNotchRememberPanel,
@@ -282,6 +286,18 @@ export function NotchTab({
 				>
 					<label className="toggle-switch">
 						<input type="checkbox" checked={screenshotsEnabled} onChange={toggleScreenshots} />
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					previewId="menu-bar"
+					icon={PanelTop}
+					label={t("ui.notchTab.menuBar")}
+					desc={t("ui.notchTab.menuBarDesc")}
+				>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={menuBarEnabled} onChange={toggleMenuBar} />
 						<span className="slider"></span>
 					</label>
 				</SettingRow>

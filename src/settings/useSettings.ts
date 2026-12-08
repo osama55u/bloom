@@ -67,6 +67,7 @@ export function useSettings() {
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
 	const [screenshotsEnabled, setScreenshotsEnabled] = useState(true);
+	const [menuBarEnabled, setMenuBarEnabled] = useState(false);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -261,6 +262,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-command-center-enabled"), setControlsPanelEnabled, readBool);
 			apply(getVal("bloom-notch-devices-enabled"), setDevicesPanelEnabled, readBool);
 			apply(getVal("bloom-screenshots-in-notch"), setScreenshotsEnabled, readBool);
+			setMenuBarEnabled(getVal("bloom-menubar-enabled") === "true");
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
@@ -465,6 +467,7 @@ export function useSettings() {
 		"bloom-notch-command-center-enabled": setControlsPanelEnabled,
 		"bloom-notch-devices-enabled": setDevicesPanelEnabled,
 		"bloom-screenshots-in-notch": setScreenshotsEnabled,
+		"bloom-menubar-enabled": setMenuBarEnabled,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
@@ -675,6 +678,13 @@ export function useSettings() {
 		const next = !screenshotsEnabled;
 		setScreenshotsEnabled(next);
 		saveSetting("bloom-screenshots-in-notch", String(next));
+	};
+
+	const toggleMenuBar = () => {
+		const next = !menuBarEnabled;
+		setMenuBarEnabled(next);
+		saveSetting("bloom-menubar-enabled", String(next));
+		invoke("set_menubar_enabled", { enabled: next }).catch(() => {});
 	};
 
 	const toggleTimerSound = () => {
@@ -1187,6 +1197,8 @@ export function useSettings() {
 		toggleDevicesPanel,
 		screenshotsEnabled,
 		toggleScreenshots,
+		menuBarEnabled,
+		toggleMenuBar,
 		enabledPanelCount,
 		timerSoundEnabled,
 		toggleTimerSound,

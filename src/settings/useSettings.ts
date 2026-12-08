@@ -143,6 +143,9 @@ export function useSettings() {
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
 	);
+	const [dockMagnification, setDockMagnification] = useState(
+		() => localStorage.getItem("bloom-dock-magnification") !== "false"
+	);
 	const [startIcon, setStartIcon] = useState(
 		() => localStorage.getItem("bloom-start-icon") || "default"
 	);
@@ -288,6 +291,7 @@ export function useSettings() {
 			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
+			apply(getVal("bloom-dock-magnification"), setDockMagnification, readBool);
 			apply(getVal("bloom-start-icon"), setStartIcon, (v) => v);
 			apply(getVal("bloom-dock-adaptive"), setDockAdaptive, readBool);
 			apply(getVal("bloom-dock-win-number-enabled"), setDockWinNumberEnabled, readBool);
@@ -441,6 +445,7 @@ export function useSettings() {
 		"bloom-dock-enabled": setDockEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
+		"bloom-dock-magnification": setDockMagnification,
 		"bloom-start-icon": setStartIcon,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
@@ -829,6 +834,12 @@ export function useSettings() {
 		const next = !dockSeparatorEnabled;
 		setDockSeparatorEnabled(next);
 		saveSetting("bloom-dock-separator-enabled", String(next));
+	};
+
+	const toggleDockMagnification = () => {
+		const next = !dockMagnification;
+		setDockMagnification(next);
+		saveSetting("bloom-dock-magnification", String(next));
 	};
 
 	const handleStartIconChange = (icon: string) => {
@@ -1230,6 +1241,8 @@ export function useSettings() {
 		toggleDockIconOnly,
 		dockSeparatorEnabled,
 		toggleDockSeparator,
+		dockMagnification,
+		toggleDockMagnification,
 		startIcon,
 		handleStartIconChange,
 		dockAdaptive,

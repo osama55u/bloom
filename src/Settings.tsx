@@ -336,6 +336,8 @@ function SettingsApp() {
 							toggleDockIconOnly={settings.toggleDockIconOnly}
 							dockSeparatorEnabled={settings.dockSeparatorEnabled}
 							toggleDockSeparator={settings.toggleDockSeparator}
+							dockMagnification={settings.dockMagnification}
+							toggleDockMagnification={settings.toggleDockMagnification}
 							dockAdaptive={settings.dockAdaptive}
 							toggleDockAdaptive={settings.toggleDockAdaptive}
 							dockWinNumberEnabled={settings.dockWinNumberEnabled}

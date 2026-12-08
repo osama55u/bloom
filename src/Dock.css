@@ -272,6 +272,18 @@ body {
 	transition: opacity 0.2s ease;
 }
 
+/* Magnification: --dock-mag is set on the wrapper by Dock.tsx. The individual
+   scale and translate properties compose with motion's transform. */
+.dock-icon {
+	scale: var(--dock-mag, 1);
+	transform-origin: 50% 100%;
+}
+
+.dock-icon-wrapper .tooltip,
+.dock-icon-wrapper .preview-tooltip {
+	translate: 0 calc(-36px * (var(--dock-mag, 1) - 1));
+}
+
 .dock-icon img {
 	width: 28px;
 	height: 28px;

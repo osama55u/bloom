@@ -126,6 +126,7 @@ fn main() {
             agent_alerts::test_agent_alert,
             agent_alerts::agent_alerts_quiet,
             notifications::open_notification_app,
+            notifications::notification_app_icon,
             screenshots::list_screenshots,
             screenshots::copy_screenshot,
             screenshots::open_screenshots_folder,

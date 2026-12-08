@@ -283,6 +283,37 @@ pub fn setup_notification_worker(app: AppHandle) {
     });
 }
 
+/// The icon of the app that sent a notification (a PNG data URI), looked up
+/// once per app through `shell:AppsFolder`, the same way the dock finds the
+/// icons of Store apps. None when Windows knows no icon for the app.
+#[tauri::command]
+pub async fn notification_app_icon(app_id: String) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&app_id).cloned()) {
+        return hit;
+    }
+    let id = app_id.clone();
+    let icon = tauri::async_runtime::spawn_blocking(move || {
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
+        crate::commands::icon_from_aumid(&id)
+    })
+    .await
+    .ok()
+    .flatten();
+    if let Ok(mut c) = cache.lock() {
+        c.insert(app_id, icon.clone());
+    }
+    icon
+}
+
 /// Opens the app that sent a notification, by its AppUserModelID.
 #[tauri::command]
 pub fn open_notification_app(app_id: String) -> Result<(), String> {

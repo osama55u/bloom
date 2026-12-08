@@ -176,6 +176,36 @@ function WindowDots({ count, background }: { count: number; background?: boolean
 	);
 }
 
+// macOS-style magnification. An icon's growth follows a cosine bump over its
+// distance from the cursor, measured where the icon would sit unmagnified.
+const DOCK_MAG_ICON = 36; // .dock-icon width
+const DOCK_MAG_MAX = 1.6;
+const DOCK_MAG_REACH = 120; // CSS px from an icon's centre where growth ends
+
+function dockMagnify(distance: number) {
+	if (distance >= DOCK_MAG_REACH) return 1;
+	const t = 1 - distance / DOCK_MAG_REACH;
+	return 1 + ((1 - Math.cos(t * Math.PI)) / 2) * (DOCK_MAG_MAX - 1);
+}
+
+function clearMagnification(el: HTMLElement) {
+	el.style.marginLeft = "";
+	el.style.marginRight = "";
+	el.style.removeProperty("--dock-mag");
+}
+
+/** Margins push the neighbours apart; the icon itself scales from its bottom in CSS. */
+function applyMagnification(el: HTMLElement, mag: number) {
+	if (mag === 1) {
+		clearMagnification(el);
+		return;
+	}
+	const half = `${((mag - 1) * DOCK_MAG_ICON) / 2}px`;
+	el.style.marginLeft = half;
+	el.style.marginRight = half;
+	el.style.setProperty("--dock-mag", mag.toFixed(4));
+}
+
 const Dock = memo(function Dock() {
 	useTranslation();
 
@@ -215,6 +245,9 @@ const Dock = memo(function Dock() {
 	);
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
+	);
+	const [dockMagnification, setDockMagnification] = useState(
+		() => localStorage.getItem("bloom-dock-magnification") !== "false"
 	);
 	const [dockAdaptive, setDockAdaptive] = useState(
 		() => localStorage.getItem("bloom-dock-adaptive") === "true"
@@ -282,6 +315,8 @@ const Dock = memo(function Dock() {
 	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
 	const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
 	const updateDockRectRef = useRef<() => void>(() => {});
+	// Width the magnified icons add to the bar, left out of the overlap span.
+	const magExtraRef = useRef(0);
 
 	useEffect(() => {
 		const onResize = () => {
@@ -392,7 +427,7 @@ const Dock = memo(function Dock() {
 				const overlap = content
 					? dockOverlapSpan(
 							window.innerWidth,
-							content.scrollWidth,
+							content.scrollWidth - magExtraRef.current,
 							parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
 							scale
 						)
@@ -468,6 +503,7 @@ const Dock = memo(function Dock() {
 
 			const separator = getVal("bloom-dock-separator-enabled", "true");
 			setDockSeparatorEnabled(separator === "true");
+			setDockMagnification(getVal("bloom-dock-magnification", "true") !== "false");
 
 			const adaptive = getVal("bloom-dock-adaptive", "false");
 			setDockAdaptive(adaptive === "true");
@@ -560,6 +596,7 @@ const Dock = memo(function Dock() {
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
+		"bloom-dock-magnification": setDockMagnification,
 		"bloom-dock-adaptive": setDockAdaptive,
 		"bloom-dock-task-view": setDockTaskView,
 		"bloom-start-icon": setStartIcon,
@@ -1059,7 +1096,9 @@ const Dock = memo(function Dock() {
 		if (bar && isExpanded && !isHidden && isVisible) {
 			dockBandHeightRef.current = Math.max(dockBandHeightRef.current, bar.height);
 		}
-		const band = (dockBandHeightRef.current || 72 * scale) + 64 * scale;
+		// Magnified icons, their bounce and the tooltip above them need more.
+		const band =
+			(dockBandHeightRef.current || 72 * scale) + (dockMagnification ? 104 : 64) * scale;
 		const wanted: RegionRect[] = [
 			{ x: 0, y: window.innerHeight - band, width: window.innerWidth, height: band }
 		];
@@ -1567,9 +1606,139 @@ const Dock = memo(function Dock() {
 		};
 	}, [hoveredApp, isDragging, dockItems]);
 
+	// Magnification: icons near the cursor grow and push their neighbours
+	// apart, easing back when the cursor leaves; a click bounces the icon. It
+	// runs on its own animation frames and writes styles directly, so moving
+	// over the dock never re-renders it.
+	useEffect(() => {
+		const dock = dockRef.current;
+		if (!dock) return;
+		const wrappers = () =>
+			Array.from(
+				dock.querySelectorAll<HTMLElement>(".dock-reorder-container .dock-icon-wrapper")
+			);
+		const reset = () => {
+			for (const el of wrappers()) clearMagnification(el);
+			magExtraRef.current = 0;
+		};
+		if (!dockMagnification || isDragging) {
+			reset();
+			return;
+		}
+		const mags = new WeakMap<HTMLElement, number>();
+		let mouseX: number | null = null;
+		let frame = 0;
+		const tick = () => {
+			frame = 0;
+			const els = wrappers();
+			const unit = scale || 1;
+			// Where each icon would sit unmagnified. The bar stays centred, so
+			// an icon is pushed right by the growth left of it and back left by
+			// half of the total growth.
+			const grown = els.map((el) => ((mags.get(el) ?? 1) - 1) * DOCK_MAG_ICON);
+			const total = grown.reduce((sum, g) => sum + g, 0);
+			let before = 0;
+			const centers = els.map((el, i) => {
+				const r = el.getBoundingClientRect();
+				const shift = before + grown[i] / 2 - total / 2;
+				before += grown[i];
+				return r.left + r.width / 2 - shift * unit;
+			});
+			const lerp = mouseX === null ? 0.12 : 0.2;
+			let moving = false;
+			let extra = 0;
+			els.forEach((el, i) => {
+				const target =
+					mouseX === null ? 1 : dockMagnify(Math.abs(mouseX - centers[i]) / unit);
+				let mag = mags.get(el) ?? 1;
+				mag += (target - mag) * lerp;
+				if (Math.abs(target - mag) < 0.002) mag = target;
+				else moving = true;
+				mags.set(el, mag);
+				applyMagnification(el, mag);
+				extra += (mag - 1) * DOCK_MAG_ICON;
+			});
+			magExtraRef.current = extra;
+			if (moving) frame = requestAnimationFrame(tick);
+		};
+		const kick = () => {
+			if (!frame) frame = requestAnimationFrame(tick);
+		};
+		// The cursor counts as over the dock anywhere in the bar's horizontal
+		// span below its top edge, padding and screen edge included, or over
+		// anything the dock draws (previews, enlarged icons).
+		const overDock = (e: MouseEvent) => {
+			if (e.target instanceof Node && dock.contains(e.target)) return true;
+			const r = dock.getBoundingClientRect();
+			return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top;
+		};
+		// Leaving is confirmed after a short grace, so a stray leave event (the
+		// screen's bottom edge produces these) doesn't make the icons flicker.
+		let leaveTimer = 0;
+		const cancelLeave = () => {
+			if (leaveTimer) window.clearTimeout(leaveTimer);
+			leaveTimer = 0;
+		};
+		const leave = () => {
+			cancelLeave();
+			mouseX = null;
+			kick();
+		};
+		const leaveSoon = () => {
+			if (!leaveTimer && mouseX !== null) leaveTimer = window.setTimeout(leave, 140);
+		};
+		const onMove = (e: MouseEvent) => {
+			if (!overDock(e)) {
+				leaveSoon();
+				return;
+			}
+			cancelLeave();
+			mouseX = e.clientX;
+			kick();
+		};
+		const onLeave = (e: MouseEvent) => {
+			// Nothing lies below the bar: a leave at the bottom edge inside its
+			// span is the screen edge, not the cursor leaving.
+			const r = dock.getBoundingClientRect();
+			const atBottom =
+				e.clientY >= window.innerHeight - 3 && e.clientX >= r.left && e.clientX <= r.right;
+			if (!atBottom) leaveSoon();
+		};
+		const onClick = (e: MouseEvent) => {
+			if (e.button !== 0) return;
+			const target = e.target as HTMLElement | null;
+			if (!target || target.closest(".preview-tooltip, .tooltip")) return;
+			const wrapper = target.closest<HTMLElement>(".dock-icon-wrapper");
+			const icon = wrapper?.querySelector<HTMLElement>(".dock-icon");
+			if (!wrapper || !icon || !dock.contains(wrapper)) return;
+			const lift = DOCK_MAG_ICON * (mags.get(wrapper) ?? 1) * 0.3;
+			icon.animate(
+				[
+					{ translate: "0 0", easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+					{ translate: `0 ${-lift}px`, offset: 0.4, easing: "cubic-bezier(0.6, 0, 0.8, 0.4)" },
+					{ translate: "0 0" }
+				],
+				{ duration: 520 }
+			);
+		};
+		window.addEventListener("mousemove", onMove);
+		document.documentElement.addEventListener("mouseleave", onLeave);
+		window.addEventListener("blur", leave);
+		dock.addEventListener("click", onClick, true);
+		return () => {
+			window.removeEventListener("mousemove", onMove);
+			document.documentElement.removeEventListener("mouseleave", onLeave);
+			window.removeEventListener("blur", leave);
+			dock.removeEventListener("click", onClick, true);
+			cancelLeave();
+			if (frame) cancelAnimationFrame(frame);
+			reset();
+		};
+	}, [dockMagnification, isDragging, scale]);
+
 	const iconVariants = {
 		idle: { y: 0, scale: 1 },
-		hover: { y: -5, scale: 1.1 },
+		hover: dockMagnification ? { y: 0, scale: 1 } : { y: -5, scale: 1.1 },
 		drag: { y: -10, scale: 1.1, opacity: 0.8 },
 		tap: { scale: 0.95 }
 	};

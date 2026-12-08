@@ -3002,6 +3002,10 @@ unsafe extern "system" fn mouse_hook_proc(
     if code >= 0 && wparam.0 == WM_LBUTTONDOWN as usize {
         START_OPEN_AT_PRESS.store(crate::commands::is_start_menu_open(), Ordering::Relaxed);
     }
+    // An open menu bar menu closes on a press outside the bar.
+    if code >= 0 && (wparam.0 == WM_LBUTTONDOWN as usize || wparam.0 == WM_RBUTTONDOWN as usize) {
+        crate::menubar::press((*(lparam.0 as *const MSLLHOOKSTRUCT)).pt);
+    }
     if code >= 0 && wparam.0 == WM_RBUTTONDOWN as usize {
         let point = (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt;
         let start_press = dock_takes_press(point) && crate::commands::is_start_menu_open();
@@ -4313,6 +4317,7 @@ fn reposition_all_windows(app_handle: &AppHandle) {
         return;
     }
     reconcile_main_appbar(app_handle);
+    crate::menubar::reposition(app_handle);
     // Only reposition the dock if it's enabled in settings.
     // Without this guard, power events (plug/unplug, wake) would re-show
     // a dock that the user had previously disabled.

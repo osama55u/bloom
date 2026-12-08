@@ -196,9 +196,20 @@ export default function MenuBar() {
 			setForeground(event.payload);
 			setOpenMenu(null);
 		});
+		// A press outside the bar, seen by the backend's mouse hook.
+		const unlistenDismiss = listen("menubar-dismiss", () => setOpenMenu(null));
 		return () => {
 			unlisten.then((stop) => stop());
+			unlistenDismiss.then((stop) => stop());
 		};
+	}, []);
+
+	// The window is resized after display changes; the region follows.
+	const [, setViewport] = useState(0);
+	useEffect(() => {
+		const onResize = () => setViewport((n) => n + 1);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
 	// Tray icons, refreshed like the dock's.
@@ -526,7 +537,7 @@ export default function MenuBar() {
 					<MenuItem
 						onClick={run(() =>
 							invoke("launch_new_instance", {
-								appPath: isDesktop ? "C:\\Windows\\explorer.exe" : foreground!.path,
+								appPath: foreground?.path || "explorer.exe",
 								appName
 							})
 						)}

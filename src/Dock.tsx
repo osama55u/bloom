@@ -2,7 +2,7 @@ import { t, tCount, useTranslation, resolveLanguage, setLocale } from "./i18n";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronUp } from "lucide-react";
+import { AppWindow, ChevronUp } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import "./Dock.css";
 import { EdgeSurface } from "./components/EdgeSurface";
@@ -266,7 +266,8 @@ const Dock = memo(function Dock() {
 	const [isMaximized, setIsMaximized] = useState(false);
 	const [previewData, setPreviewData] = useState<{
 		id: string;
-		previews: { hwnd: number; title: string; image: string }[];
+		// No image for a minimized window Bloom never saw open.
+		previews: { hwnd: number; title: string; image: string | null }[];
 	} | null>(null);
 	const [isDockHovered, setIsDockHovered] = useState(false);
 	const [isEdgeHovered, setIsEdgeHovered] = useState(false);
@@ -1573,15 +1574,13 @@ const Dock = memo(function Dock() {
 										return { hwnd, title, image, lastFocused };
 									}
 								} catch {}
-								return null;
+								// Still listed, without a picture: a minimized window
+								// can't be captured until it has been open once.
+								return { hwnd, title, image: null as string | null, lastFocused: 0 };
 							})
 						);
 
 						const captured = results
-							.filter(
-								(r): r is { hwnd: number; title: string; image: string; lastFocused: number } =>
-									r !== null
-							)
 							.sort((a, b) => b.lastFocused - a.lastFocused)
 							.map(({ hwnd, title, image }) => ({ hwnd, title, image }));
 
@@ -2037,10 +2036,16 @@ const Dock = memo(function Dock() {
 																			className="preview-item"
 																			onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
 																		>
-																			<img
-																				src={prev.image}
-																				alt={t("dock.preview.imageAlt", { index: idx })}
-																			/>
+																			{prev.image ? (
+																				<img
+																					src={prev.image}
+																					alt={t("dock.preview.imageAlt", { index: idx })}
+																				/>
+																			) : (
+																				<div className="preview-placeholder" aria-hidden="true">
+																					<AppWindow />
+																				</div>
+																			)}
 																			<div className="preview-label">{prev.title || app.name}</div>
 																			<button
 																				className="preview-close-btn"
@@ -2214,10 +2219,16 @@ const Dock = memo(function Dock() {
 																	className="preview-item"
 																	onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
 																>
-																	<img
-																		src={prev.image}
-																		alt={t("dock.preview.imageAlt", { index: idx })}
-																	/>
+																	{prev.image ? (
+																		<img
+																			src={prev.image}
+																			alt={t("dock.preview.imageAlt", { index: idx })}
+																		/>
+																	) : (
+																		<div className="preview-placeholder" aria-hidden="true">
+																			<AppWindow />
+																		</div>
+																	)}
 																	<div className="preview-label">{prev.title || app.name}</div>
 																	<button
 																		className="preview-close-btn"

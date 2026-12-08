@@ -396,7 +396,17 @@ unsafe extern "system" fn window_change_event_proc(
     }
 }
 
-pub fn setup_thumbnail_capture(_app_handle: AppHandle) {
+pub fn setup_thumbnail_capture(app_handle: AppHandle) {
+    load_saved_thumbnails(&app_handle);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        if SHUTTING_DOWN.load(Ordering::Relaxed) {
+            return;
+        }
+        if THUMB_CACHE_DIRTY.swap(false, Ordering::Relaxed) {
+            save_thumbnails(&app_handle);
+        }
+    });
     unsafe {
         use windows::Win32::UI::Accessibility::SetWinEventHook;
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -516,6 +526,93 @@ unsafe extern "system" fn focus_event_proc(
 }
 
 static THUMB_CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+/// Set when the thumbnail cache changed since it was last saved.
+static THUMB_CACHE_DIRTY: AtomicBool = AtomicBool::new(false);
+const THUMB_CACHE_FILE: &str = "thumbnail_cache.json";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedThumbnail {
+    hwnd: isize,
+    pid: u32,
+    image: String,
+    captured_ms: i64,
+}
+
+fn window_pid(hwnd: isize) -> u32 {
+    let mut pid = 0u32;
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+            HWND(hwnd as *mut _),
+            Some(&mut pid),
+        );
+    }
+    pid
+}
+
+/// Loads the thumbnails saved by an earlier run. A minimized window can't be
+/// captured without restoring it, so without these every window minimized
+/// before Bloom (re)started would have no preview until it is opened again.
+/// Window handles stay valid while their windows live; an entry whose window
+/// closed, or whose handle now belongs to another process, is dropped.
+fn load_saved_thumbnails(app: &AppHandle) {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let Ok(text) = std::fs::read_to_string(dir.join(THUMB_CACHE_FILE)) else {
+        return;
+    };
+    let Ok(saved) = serde_json::from_str::<Vec<SavedThumbnail>>(&text) else {
+        return;
+    };
+    let Some(cache) = crate::state::THUMBNAIL_CACHE.get() else {
+        return;
+    };
+    let Ok(mut guard) = cache.lock() else {
+        return;
+    };
+    for entry in saved {
+        let live = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(HWND(entry.hwnd as *mut _)))
+                .as_bool()
+        };
+        if live && entry.pid != 0 && window_pid(entry.hwnd) == entry.pid {
+            guard
+                .entry(entry.hwnd)
+                .or_insert((entry.image, entry.captured_ms));
+        }
+    }
+}
+
+fn save_thumbnails(app: &AppHandle) {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let snapshot: Vec<SavedThumbnail> = {
+        let Some(cache) = crate::state::THUMBNAIL_CACHE.get() else {
+            return;
+        };
+        let Ok(guard) = cache.lock() else {
+            return;
+        };
+        guard
+            .iter()
+            .map(|(&hwnd, (image, captured_ms))| SavedThumbnail {
+                hwnd,
+                pid: window_pid(hwnd),
+                image: image.clone(),
+                captured_ms: *captured_ms,
+            })
+            .filter(|entry| entry.pid != 0)
+            .collect()
+    };
+    let Ok(json) = serde_json::to_vec(&snapshot) else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = crate::utils::atomic_write_file(&dir.join(THUMB_CACHE_FILE), &json);
+}
 
 const MAX_CACHED_THUMBNAILS: usize = 15;
 
@@ -547,6 +644,7 @@ pub fn cache_thumbnail(hwnd: isize, image: String) {
         return;
     };
     guard.insert(hwnd, (image, crate::utils::get_now_ms()));
+    THUMB_CACHE_DIRTY.store(true, Ordering::Relaxed);
     if guard.len() <= MAX_CACHED_THUMBNAILS {
         return;
     }

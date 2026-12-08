@@ -133,13 +133,26 @@ pub fn setup_screenshot_worker(app: AppHandle) {
                     known = Some(shots.into_iter().map(|s| s.path).collect());
                 }
                 Some(seen) => {
+                    // Files that went away before they settled are forgotten,
+                    // or the folder would be read on every pass from then on.
+                    let present: HashSet<&str> = shots.iter().map(|s| s.path.as_str()).collect();
+                    pending.retain(|path, _| present.contains(path.as_str()));
                     let mut fresh = Vec::new();
                     for shot in shots {
                         if seen.contains(&shot.path) {
                             continue;
                         }
                         match pending.get(&shot.path) {
-                            Some(&size) if size == shot.size && size > 0 => fresh.push(shot),
+                            Some(&size) if size == shot.size => {
+                                if size > 0 {
+                                    fresh.push(shot);
+                                } else {
+                                    // An empty file that stays empty is not
+                                    // a screenshot; stop waiting for it.
+                                    pending.remove(&shot.path);
+                                    seen.insert(shot.path);
+                                }
+                            }
                             _ => {
                                 pending.insert(shot.path.clone(), shot.size);
                             }

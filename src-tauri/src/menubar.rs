@@ -7,16 +7,17 @@
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextW,
+    GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
-    SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, HWND_NOTOPMOST, HWND_TOPMOST,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE,
-    SW_RESTORE, WM_CLOSE, WS_EX_TOPMOST,
+    SetWindowPos, ShowWindow, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV,
+    HWND_NOTOPMOST, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 pub const SETTING_KEY: &str = "bloom-menubar-enabled";
@@ -27,6 +28,9 @@ const FOREGROUND_POLL: Duration = Duration::from_millis(250);
 static LAST_FOREGROUND: AtomicIsize = AtomicIsize::new(-1);
 /// True while a menu holds the bar above everything.
 static RAISED: AtomicBool = AtomicBool::new(false);
+/// The bar's window, for the mouse hook, which runs on its own thread.
+static BAR_HWND: AtomicIsize = AtomicIsize::new(0);
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 #[derive(Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -182,8 +186,58 @@ fn show(app: &AppHandle) {
     }
 }
 
+/// Fits the bar to its monitor again after a display change (resolution,
+/// scale, monitors plugged in or out).
+pub fn reposition(app: &AppHandle) {
+    if !enabled(app) {
+        return;
+    }
+    let Some(win) = window(app) else {
+        return;
+    };
+    if win.is_visible().unwrap_or(false) {
+        place(app, &win);
+        if let Ok(hwnd) = win.hwnd() {
+            if !RAISED.load(Ordering::Relaxed) {
+                sink(hwnd);
+            }
+        }
+    }
+}
+
+/// Called by the low-level mouse hook on every button press. The bar can't
+/// see a press outside its window, so an open menu would stay open (and the
+/// bar above every window) after a click elsewhere in the same app; this
+/// closes it.
+pub fn press(point: POINT) {
+    if !RAISED.load(Ordering::Relaxed) {
+        return;
+    }
+    let bar = BAR_HWND.load(Ordering::Relaxed);
+    if bar == 0 {
+        return;
+    }
+    let target = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+    if target.0 as isize == bar {
+        return;
+    }
+    // Cleared here so the watchdog puts the bar back even if the page never
+    // answers.
+    RAISED.store(false, Ordering::Relaxed);
+    if let Some(app) = APP.get().cloned() {
+        // Off the hook thread: a low-level hook must return quickly.
+        std::thread::spawn(move || {
+            let _ = app.emit_to("menubar", "menubar-dismiss", ());
+        });
+    }
+}
+
 pub fn setup(app: &AppHandle) {
+    let _ = APP.set(app.clone());
     if let Some(win) = window(app) {
+        if let Ok(hwnd) = win.hwnd() {
+            BAR_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+        }
         // Like the notch and the dock: sized first, then made layered through
         // tao's ignore-cursor flag while still hidden. Every style rebuild then
         // keeps it layered, so its region stays transparent. Making it
@@ -388,7 +442,20 @@ pub enum WindowAction {
     QuitApp,
 }
 
-/// Visible top-level windows of the process that owns `hwnd`.
+/// Windows of the shell (desktop, taskbar) that live in explorer.exe next to
+/// File Explorer's own windows. Closing the desktop opens the Shut Down
+/// Windows dialog, so the app actions must never touch them.
+fn is_shell_window(class: &str) -> bool {
+    matches!(
+        class,
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
+/// The app windows of the process that owns `hwnd`: visible, unowned,
+/// top-level windows that are neither tool windows nor part of the shell.
+/// Store apps all share ApplicationFrameHost, so for them only `hwnd` itself
+/// counts; otherwise quitting one would close every Store app.
 fn process_windows(hwnd: HWND) -> Vec<HWND> {
     use windows::core::BOOL;
     use windows::Win32::Foundation::LPARAM;
@@ -397,15 +464,29 @@ fn process_windows(hwnd: HWND) -> Vec<HWND> {
         let (pid, found) = &mut *(data.0 as *mut (u32, Vec<HWND>));
         let mut owner_pid = 0u32;
         GetWindowThreadProcessId(window, Some(&mut owner_pid));
+        if owner_pid != *pid || !IsWindowVisible(window).as_bool() {
+            return true.into();
+        }
         let owned = GetWindow(window, GW_OWNER).is_ok_and(|owner| !owner.0.is_null());
-        if owner_pid == *pid && IsWindowVisible(window).as_bool() && !owned {
+        let tool = (GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0;
+        if !owned && !tool && !is_shell_window(&class_name(window)) {
             found.push(window);
         }
         true.into()
     }
     unsafe {
+        if is_shell_window(&class_name(hwnd)) {
+            return Vec::new();
+        }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let host = crate::commands::process_image_path(pid)
+            .unwrap_or_default()
+            .to_lowercase()
+            .ends_with("\\applicationframehost.exe");
+        if host {
+            return vec![hwnd];
+        }
         let mut data: (u32, Vec<HWND>) = (pid, Vec::new());
         let _ = EnumWindows(Some(collect), LPARAM(&mut data as *mut _ as isize));
         data.1
@@ -453,6 +534,9 @@ pub fn menubar_window_action(hwnd: isize, action: WindowAction) -> Result<(), St
     unsafe {
         if hwnd.0.is_null() || !IsWindow(Some(hwnd)).as_bool() {
             return Err("This window is no longer open.".into());
+        }
+        if is_shell_window(&class_name(hwnd)) {
+            return Err("The desktop has no window actions.".into());
         }
         match action {
             WindowAction::Minimize => {
@@ -647,5 +731,12 @@ mod tests {
         assert!(!valid_settings_page("about&calc"));
         assert!(!valid_settings_page("../windowsupdate"));
         assert!(!valid_settings_page("About"));
+    }
+
+    #[test]
+    fn shell_windows_are_left_alone() {
+        assert!(is_shell_window("Progman"));
+        assert!(is_shell_window("Shell_TrayWnd"));
+        assert!(!is_shell_window("CabinetWClass"));
     }
 }

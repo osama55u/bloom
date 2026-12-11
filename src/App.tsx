@@ -41,13 +41,74 @@ type HudPulse = { kind: "volume" | "brightness"; level: number; muted: boolean }
 const HUD_PULSE_MS = 1600;
 const HUD_PULSE_WIDTH = 280;
 const HUD_PULSE_HEIGHT = 64;
-const HUD_PULSE_RADIUS = 16;
+/** Bottom corners of the notch, drawn as smooth corners (corner-shape on
+ *  .bloom), which reach further along the edges than a round corner of the
+ *  same depth: the single row's, and those of everything it opens into
+ *  (panels, notifications, HUD), whose clipped content is drawn to match
+ *  (keep in sync with --notch-panel-radius in App.css). */
+const NOTCH_ROW_RADIUS = 13;
+const NOTCH_PANEL_RADIUS = 23;
+/** The smooth flares that bridge the notch to the top edge (--flare-size and
+ *  --flare-handle, see EdgeSurface.css): size in px and handle length as a
+ *  share of it. They grow with the notch as it opens. */
+const NOTCH_ROW_FLARE = { size: 13, handle: 0.79 };
+const NOTCH_PANEL_FLARE = { size: 29, handle: 0.76 };
+/** Size of the resting single-row notch (the clock row), before scaling.
+ *  The row's content is laid out for 36px (.main-row). */
+const NOTCH_ROW_WIDTH = 146;
+const NOTCH_ROW_HEIGHT = 36;
+/** Shadow under the notch, following its whole outline (flares and smooth
+ *  corners included): lighter on the resting row, stronger once the notch
+ *  grows into a panel, notification or HUD. Part of the pill's animated
+ *  filter, so both keep the same shape for the filter to blend between them;
+ *  the notch window's region pad covers each. */
+const NOTCH_SHADOW = "drop-shadow(0px 4px 11px rgba(0, 0, 0, 0.6))";
+const NOTCH_SHADOW_EXPANDED = "drop-shadow(0px 5px 14px rgba(0, 0, 0, 0.7))";
+/** Room around the pill's box that the notch window keeps for the shadow and
+ *  the edge flares beside it, before scaling: the flare plus the shadow's
+ *  blur, for the resting row and the opened notch. */
+const NOTCH_REGION_PAD = 30;
+const NOTCH_REGION_PAD_EXPANDED = 44;
+/** The most `bloom-notch-offset` may lower the notch; keep in sync with
+ *  NOTCH_OFFSET_MAX in utils.rs and the slider in NotchTab. */
+const NOTCH_OFFSET_MAX = 24;
+
+/** `bloom-notch-offset` as px below the top edge, clamped; 0 when unset. */
+function readNotchOffset(value: unknown): number {
+	const offset = typeof value === "number" ? value : parseFloat(String(value ?? ""));
+	return Number.isFinite(offset) ? Math.min(NOTCH_OFFSET_MAX, Math.max(0, offset)) : 0;
+}
+/** Tempo of the notch's own springs (size, position, corners, flares), as
+ *  tuned with a preview: 0.6 runs them at 60 % of their designed speed, and
+ *  their damping is eased off so they overshoot a little more (140 % in the
+ *  preview). A speed factor s scales stiffness by s² and damping by s, which
+ *  keeps a spring's character and stretches its duration by 1/s; the bounce
+ *  factor then scales the damping alone. */
+const NOTCH_SPEED = 0.6;
+const NOTCH_BOUNCE_DAMPING = 1 / 1.2;
+type NotchSpring = { type: "spring"; stiffness: number; damping: number; mass?: number; restDelta?: number };
+function notchSpring(spring: NotchSpring): NotchSpring {
+	return {
+		...spring,
+		stiffness: spring.stiffness * NOTCH_SPEED * NOTCH_SPEED,
+		damping: spring.damping * NOTCH_SPEED * NOTCH_BOUNCE_DAMPING
+	};
+}
+/** How long the notch window keeps a larger region while the pill shrinks
+ *  out of it; covers the slower springs above with room to spare. */
+const NOTCH_REGION_HOLD_MS = 1200;
 /** Wait for the HUD to fade and the pill to shrink before the row returns. */
-const HUD_ROW_RETURN_DELAY_S = 0.22;
+const HUD_ROW_RETURN_DELAY_S = 0.22 / NOTCH_SPEED;
 /** Snappier than the regular pill springs so the HUD keeps up with key presses. */
-const HUD_SPRING = { type: "spring", stiffness: 900, damping: 55 } as const;
-/** A soft spring with a little overshoot for the notification growing on hover. */
-const NOTIF_SPRING = { type: "spring", stiffness: 380, damping: 24 } as const;
+const HUD_SPRING = notchSpring({ type: "spring", stiffness: 900, damping: 55 });
+/** A soft spring with a little overshoot for the notification growing on
+ *  hover, and its content gliding in, at the notch's tempo (chosen with its
+ *  own preview: 60 %, overshoot 140 %). Its message is laid out at the
+ *  expanded width (NOTIF_EXPANDED_TEXT_WIDTH), so the overshoot doesn't
+ *  rewrap it. */
+const NOTIF_SPRING = notchSpring({ type: "spring", stiffness: 380, damping: 24 });
+/** The notch's corner radii and edge flares, which change shape as it opens. */
+const CORNER_SPRING = notchSpring({ type: "spring", stiffness: 1000, damping: 40 });
 
 /** A Windows notification mirrored into the notch (`bloom-notifications-in-notch`). */
 type NotchNotification = {
@@ -64,9 +125,11 @@ const NOTIF_LINGER_MS = 1500;
 const NOTIF_WIDTH = 320;
 const NOTIF_HEIGHT = 64;
 const NOTIF_EXPANDED_WIDTH = 380;
+/** Width of the expanded notification's text column: the pill less its own
+ *  12px side padding (.bloom) and the notification's 18px (.notch-notification
+ *  in App.css). */
+const NOTIF_EXPANDED_TEXT_WIDTH = NOTIF_EXPANDED_WIDTH - 2 * 12 - 2 * 18;
 const NOTIF_EXPANDED_HEIGHT = 172;
-const NOTIF_RADIUS = 16;
-const NOTIF_EXPANDED_RADIUS = 22;
 
 /** A file in the Windows Screenshots folder (`bloom-screenshots-in-notch`). */
 type Screenshot = { path: string; modified_ms: number; size: number };
@@ -74,7 +137,6 @@ type Screenshot = { path: string; modified_ms: number; size: number };
 const SHOT_FLASH_MS = 3500;
 const SHOT_FLASH_WIDTH = 400;
 const SHOT_FLASH_HEIGHT = 72;
-const SHOT_FLASH_RADIUS = 22;
 /** Screenshots newer than this (Unix ms) count as new on the section's tab. */
 const SHOTS_SEEN_KEY = "bloom-screenshots-seen-at";
 
@@ -771,6 +833,10 @@ function App() {
 	// The notch's own scale; null follows the shared `bloom-scale`.
 	const [notchScale, setNotchScale] = useState(() => readScopedScale(NOTCH_SCALE_KEY));
 	const scale = notchScale ?? baseScale;
+	// How far the whole notch hangs below the top edge, shape included.
+	const [notchOffset, setNotchOffset] = useState(() =>
+		readNotchOffset(localStorage.getItem("bloom-notch-offset"))
+	);
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
@@ -1064,7 +1130,7 @@ function App() {
 		() =>
 			createRegionSender((rects) => {
 				invoke("set_window_region", { rects, scale: window.devicePixelRatio }).catch(() => {});
-			}),
+			}, NOTCH_REGION_HOLD_MS),
 		[]
 	);
 
@@ -1086,6 +1152,14 @@ function App() {
 		);
 		sendNotchRegion(wanted);
 	};
+	// The clock's 911 Porscha face, when that font is installed on this PC
+	// (see .clock-font-911 in App.css); without it the clock keeps its face.
+	useEffect(() => {
+		document.fonts
+			.load('17px "Bloom Clock 911"')
+			.then((faces) => document.documentElement.classList.toggle("clock-font-911", faces.length > 0))
+			.catch(() => {});
+	}, []);
 	const [systemSettingsReady, setSystemSettingsReady] = useState(false);
 	const [waitForStartupSplash, setWaitForStartupSplash] = useState(false);
 	const initialSystemSyncDone = useRef(false);
@@ -1395,6 +1469,7 @@ function App() {
 				);
 				setSettingsCornersEnabled(getVal("bloom-corners-enabled", "false") === "true");
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
+				setNotchOffset(readNotchOffset(getVal("bloom-notch-offset", "0")));
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
 				setClockEnabled(getVal("bloom-clock-enabled") !== "false");
 
@@ -1513,6 +1588,10 @@ function App() {
 			"bloom-media-layout": setMediaLayout,
 			"bloom-corners-enabled": setSettingsCornersEnabled,
 			"bloom-edge-shine-enabled": setEdgeShineEnabled,
+			"bloom-notch-offset": {
+				set: (value: unknown) => setNotchOffset(readNotchOffset(value)),
+				defaultValue: 0
+			},
 			"bloom-scale": setScale,
 			"bloom-hud-in-notch": {
 				set: (value: unknown) => setHudInNotch(value === true),
@@ -3755,7 +3834,7 @@ function App() {
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 
-		let w = 180 - clock24hTrim;
+		let w = NOTCH_ROW_WIDTH - clock24hTrim;
 		if (isMusicMode) {
 			if (settingsVisualizerEnabled && isPlaying) w += 30;
 			if (settingsAlbumArtEnabled) w += 30;
@@ -3804,12 +3883,12 @@ function App() {
 		}
 		// One row of screenshots (the row scrolls without a bar).
 		if (bloomMode === "screenshots") return screenshots.length === 0 ? 120 : 154;
-		if (bloomMode === "command-center") return isOpen ? 230 : 36;
+		if (bloomMode === "command-center") return isOpen ? 230 : NOTCH_ROW_HEIGHT;
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
-		if (bloomMode === "status") return 36;
+		if (bloomMode === "status") return NOTCH_ROW_HEIGHT;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
 			let h = mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120;
@@ -3818,7 +3897,7 @@ function App() {
 			}
 			return h;
 		}
-		return 36;
+		return NOTCH_ROW_HEIGHT;
 	};
 
 	const isCalendarMode = bloomMode === "calendar";
@@ -3840,7 +3919,7 @@ function App() {
 	// The pill's target geometry: the animation springs toward it, and the
 	// window region below is cut from it, so the region is already at the
 	// final size while the pill animates.
-	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : 0) : -150;
+	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : notchOffset) : -150;
 	const pillTargetWidth = !isReady
 		? 34
 		: isExpanded && isVisible && !isHidden
@@ -3849,22 +3928,18 @@ function App() {
 				? 39.1
 				: 30.6;
 	const pillTargetHeight = !isReady ? 34 : getDynamicHeight();
-	// Laptop-notch corners while the pill is a single row; panels keep their
-	// rounder corners, which their clipped content is drawn to match.
-	const notchBottomRadius =
-		isCalendarMode || ((bloomMode === "shelf" || bloomMode === "screenshots") && isOpen)
-		? 28
-		: hudPulse && !isOpen
-			? HUD_PULSE_RADIUS
-			: showNotif
-				? notifExpanded
-					? NOTIF_EXPANDED_RADIUS
-					: NOTIF_RADIUS
-				: showShotFlash
-				? SHOT_FLASH_RADIUS
-				: pillTargetHeight <= 36
-				? 10
-				: 18;
+	// The single clock row, as against the notch opened into a panel,
+	// notification, HUD or screenshot flash: laptop-notch corners, small
+	// flares and a light shadow, which all grow as the notch opens.
+	const notchResting =
+		!isCalendarMode &&
+		!((bloomMode === "shelf" || bloomMode === "screenshots") && isOpen) &&
+		!(hudPulse && !isOpen) &&
+		!showNotif &&
+		!showShotFlash &&
+		pillTargetHeight <= NOTCH_ROW_HEIGHT;
+	const notchBottomRadius = notchResting ? NOTCH_ROW_RADIUS : NOTCH_PANEL_RADIUS;
+	const notchFlare = notchResting ? NOTCH_ROW_FLARE : NOTCH_PANEL_FLARE;
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
 		window.innerWidth,
@@ -3872,7 +3947,7 @@ function App() {
 		pillTargetY,
 		pillTargetWidth,
 		pillTargetHeight,
-		24
+		notchResting ? NOTCH_REGION_PAD : NOTCH_REGION_PAD_EXPANDED
 	);
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
@@ -3928,6 +4003,8 @@ function App() {
 						borderTopRightRadius: 18,
 						borderBottomLeftRadius: 18,
 						borderBottomRightRadius: 18,
+						"--flare-size": `${NOTCH_ROW_FLARE.size}px`,
+						"--flare-handle": NOTCH_ROW_FLARE.handle,
 						scaleX: 1,
 						scaleY: 1,
 						opacity: 0
@@ -3943,7 +4020,9 @@ function App() {
 						borderTopRightRadius: isImpacted ? 0 : 18,
 						borderBottomLeftRadius: notchBottomRadius,
 						borderBottomRightRadius: notchBottomRadius,
-						filter: isVisible ? "blur(0px)" : "blur(8px)",
+						"--flare-size": `${notchFlare.size}px`,
+						"--flare-handle": notchFlare.handle,
+						filter: `${isVisible ? "blur(0px)" : "blur(8px)"} ${notchResting ? NOTCH_SHADOW : NOTCH_SHADOW_EXPANDED}`,
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
 					onClick={(e) => {
@@ -3968,21 +4047,23 @@ function App() {
 							? HUD_SPRING
 							: showNotif || showShotFlash
 								? NOTIF_SPRING
-								: { type: "spring", stiffness: 400, damping: 31 },
+								: notchSpring({ type: "spring", stiffness: 400, damping: 31 }),
 						height: hudPulse
 							? HUD_SPRING
 							: showNotif || showShotFlash
 								? NOTIF_SPRING
-								: { type: "spring", stiffness: 450, damping: 29 },
+								: notchSpring({ type: "spring", stiffness: 450, damping: 29 }),
 						y: hudPulse
 							? HUD_SPRING
-							: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
+							: notchSpring({ type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 }),
 						opacity: { duration: 0.2 },
-						borderTopLeftRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderTopRightRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderBottomLeftRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderBottomRightRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						default: { type: "spring", stiffness: 500, damping: 30, mass: 1 }
+						borderTopLeftRadius: CORNER_SPRING,
+						borderTopRightRadius: CORNER_SPRING,
+						borderBottomLeftRadius: CORNER_SPRING,
+						borderBottomRightRadius: CORNER_SPRING,
+						"--flare-size": CORNER_SPRING,
+						"--flare-handle": CORNER_SPRING,
+						default: notchSpring({ type: "spring", stiffness: 500, damping: 30, mass: 1 })
 					}}
 				>
 					<EdgeSurface
@@ -4457,13 +4538,16 @@ function App() {
 																	<motion.p
 																		key="notification-body"
 																		className="notch-notification-body"
+																		// Laid out at the expanded width from the start, so
+																		// its lines don't rewrap while the pill grows.
+																		style={{ width: NOTIF_EXPANDED_TEXT_WIDTH }}
 																		initial={{ opacity: 0, y: -6 }}
 																		animate={{
 																			opacity: 1,
 																			y: 0,
 																			transition: {
-																				opacity: { duration: 0.28, delay: 0.14 },
-																				y: { ...NOTIF_SPRING, delay: 0.14 }
+																				opacity: { duration: 0.28, delay: 0.14 / NOTCH_SPEED },
+																				y: { ...NOTIF_SPRING, delay: 0.14 / NOTCH_SPEED }
 																			}
 																		}}
 																		exit={{ opacity: 0, y: -6, transition: { duration: 0.1 } }}
@@ -4481,8 +4565,8 @@ function App() {
 																			y: 0,
 																			scale: 1,
 																			transition: {
-																				opacity: { duration: 0.25, delay: 0.24 },
-																				default: { ...NOTIF_SPRING, delay: 0.24 }
+																				opacity: { duration: 0.25, delay: 0.24 / NOTCH_SPEED },
+																				default: { ...NOTIF_SPRING, delay: 0.24 / NOTCH_SPEED }
 																			}
 																		}}
 																		exit={{ opacity: 0, y: 8, transition: { duration: 0.1 } }}
@@ -4679,7 +4763,7 @@ function App() {
 																			) : clockEnabled ? (
 																				<motion.span
 																					key="clock"
-																					className="time"
+																					className="time clock-time"
 																					initial={{ rotateX: -90, opacity: 0 }}
 																					animate={{ rotateX: 0, opacity: 1 }}
 																					exit={{ rotateX: 90, opacity: 0 }}

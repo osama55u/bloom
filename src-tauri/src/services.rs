@@ -3736,7 +3736,10 @@ pub fn register_appbar(window: tauri::WebviewWindow) {
         let scale = monitor.scale_factor();
         let bloom_scale = crate::utils::get_notch_scale(window.app_handle());
         let ph = ((420.0 * bloom_scale) * scale) as i32;
-        let pr = ((40.0 * bloom_scale) * scale) as i32; // Scale the reserved top screen space
+        // The reserved top strip grows with the notch's offset, so windows
+        // still end below the lowered notch.
+        let notch_offset = crate::utils::get_notch_offset(window.app_handle());
+        let pr = (((40.0 + notch_offset) * bloom_scale) * scale) as i32;
 
         unsafe {
             use windows::Win32::Foundation::RECT;

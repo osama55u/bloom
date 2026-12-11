@@ -14,6 +14,7 @@ import {
 	Headphones,
 	Camera,
 	SlidersHorizontal,
+	ArrowDownToLine,
 	X
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
@@ -33,6 +34,8 @@ interface NotchTabProps {
 	setNotchModeValue: (mode: string) => void;
 	notchEdgeDelay: number;
 	handleNotchEdgeDelayChange: (val: number) => void;
+	notchOffset: number;
+	handleNotchOffsetChange: (val: number) => void;
 	calendarMondayFirst: boolean;
 	toggleCalendarMondayFirst: () => void;
 	calendarEnabled: boolean;
@@ -89,6 +92,8 @@ export function NotchTab({
 	setNotchModeValue,
 	notchEdgeDelay,
 	handleNotchEdgeDelayChange,
+	notchOffset,
+	handleNotchOffsetChange,
 	calendarMondayFirst,
 	toggleCalendarMondayFirst,
 	calendarEnabled,
@@ -191,6 +196,27 @@ export function NotchTab({
 						/>
 					</SettingRow>
 				)}
+
+				<SettingRow
+					previewId="notch-offset"
+					icon={ArrowDownToLine}
+					label={t("ui.notchTab.offset")}
+					desc={
+						notchOffset === 0
+							? t("ui.notchTab.offsetNone")
+							: t("ui.notchTab.offsetDesc", { offset: notchOffset })
+					}
+				>
+					<input
+						type="range"
+						min="0"
+						max="24"
+						step="1"
+						value={notchOffset}
+						onChange={(e) => handleNotchOffsetChange(parseInt(e.target.value))}
+						className="settings-slider"
+					/>
+				</SettingRow>
 			</div>
 
 			<div className="setting-group-label">{t("ui.notchTab.panels")}</div>

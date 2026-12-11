@@ -1279,9 +1279,27 @@ pub fn get_bloom_scale(_app: &tauri::AppHandle) -> f64 {
         .unwrap_or(1.0)
 }
 
-/// The settings keys that change a window's scale; saving any of them
-/// re-registers the AppBars so the reserved screen space follows.
-pub const SCALE_SETTING_KEYS: [&str; 3] = ["bloom-scale", "bloom-notch-scale", "bloom-dock-scale"];
+/// The settings keys that change a window's scale or the notch's offset;
+/// saving any of them re-registers the AppBars so the reserved screen space
+/// follows.
+pub const SCALE_SETTING_KEYS: [&str; 4] = [
+    "bloom-scale",
+    "bloom-notch-scale",
+    "bloom-dock-scale",
+    "bloom-notch-offset",
+];
+
+/// The most the notch may hang below the top edge, in px before scaling.
+pub const NOTCH_OFFSET_MAX: f64 = 24.0;
+
+/// How far the notch hangs below the top edge (`bloom-notch-offset`), in px
+/// before scaling; 0 when unset or invalid.
+pub fn get_notch_offset(app: &tauri::AppHandle) -> f64 {
+    get_setting_str(app, "bloom-notch-offset")
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|offset| offset.is_finite())
+        .map_or(0.0, |offset| offset.clamp(0.0, NOTCH_OFFSET_MAX))
+}
 
 /// A positive, finite scale parsed from a setting value.
 fn parse_scale(value: &str) -> Option<f64> {

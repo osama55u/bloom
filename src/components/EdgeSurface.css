@@ -34,6 +34,8 @@
 	inset: 0;
 	z-index: -1;
 	border-radius: inherit;
+	/* A parent drawn with smooth corners passes their shape on. */
+	corner-shape: inherit;
 	pointer-events: none;
 	-webkit-mask-image: linear-gradient(var(--surface-bg), var(--surface-bg));
 	mask-image: linear-gradient(var(--surface-bg), var(--surface-bg));
@@ -58,6 +60,7 @@
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
+	corner-shape: inherit;
 	background: var(--surface-solid);
 	box-shadow: 0 0 0 1px var(--surface-solid);
 	/* The border box including its corner radii. */
@@ -124,17 +127,47 @@
 	);
 }
 
-/* Tight flares: an 8px quarter circle (laptop camera notch) that meets the
-   edge 5px out from the pill; the rest of the 13px box stays empty. Keep the
-   radius in sync with TIGHT_FLARE_RADIUS in edgeSurfaceContour.ts. */
+/* Tight flares: a smooth corner (handles longer than a circle's 0.55 of its
+   size) that fills the whole flare box, to match the notch's smooth bottom
+   corners. Its size and handles are variables, so a surface can grow its
+   flares as it opens (the notch animates them); the surface reaches out by
+   the flare size on both sides. Defaults match TIGHT_FLARE_RADIUS and
+   TIGHT_FLARE_HANDLE in edgeSurfaceContour.ts, which reads the variables
+   for the reflective rim. */
+@property --flare-size {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 13px;
+}
+
+@property --flare-handle {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 0.79;
+}
+
+.edge-surface--tight-flares.edge-surface--top,
+.edge-surface--tight-flares.edge-surface--bottom {
+	left: calc(-1 * var(--flare-size));
+	right: calc(-1 * var(--flare-size));
+}
+
+.edge-surface--tight-flares.edge-surface--top::before,
+.edge-surface--tight-flares.edge-surface--bottom::before {
+	left: var(--flare-size);
+	right: var(--flare-size);
+}
+
 .edge-surface--tight-flares.edge-surface--top .edge-surface-flare,
 .edge-surface--tight-flares.edge-surface--bottom .edge-surface-flare {
+	width: calc(var(--flare-size) + 1px);
+	height: var(--flare-size);
 	clip-path: shape(
-		from 5px 0,
-		curve to 13px 8px with 9.42px 0 / 13px 3.58px,
-		line to 13px 13px,
-		line to 14px 13px,
-		line to 14px 0,
+		from 0 0,
+		curve to var(--flare-size) var(--flare-size) with calc(var(--flare-size) * var(--flare-handle)) 0 /
+			var(--flare-size) calc(var(--flare-size) * (1 - var(--flare-handle))),
+		line to calc(var(--flare-size) + 1px) var(--flare-size),
+		line to calc(var(--flare-size) + 1px) 0,
 		close
 	);
 }

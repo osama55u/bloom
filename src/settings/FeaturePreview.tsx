@@ -603,6 +603,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 			notch: {
 				"notch-behavior": "resting",
 				"peek-delay": "resting",
+				"notch-offset": "resting",
 				"remember-last-panel": "resting",
 				"default-panel": "resting",
 				"calendar-timer": "resting",

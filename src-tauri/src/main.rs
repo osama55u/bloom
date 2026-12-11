@@ -135,6 +135,7 @@ fn main() {
             screenshots::open_screenshot_in,
             menubar::menubar_foreground,
             menubar::menubar_network,
+            menubar::menubar_wallpaper_brightness,
             menubar::set_menubar_enabled,
             menubar::set_menubar_raised,
             menubar::menubar_window_action,

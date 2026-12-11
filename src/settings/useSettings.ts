@@ -196,6 +196,10 @@ export function useSettings() {
 		const val = localStorage.getItem("bloom-notch-edge-delay");
 		return val !== null ? parseInt(val) : 200;
 	});
+	// How far the notch hangs below the top edge, in px.
+	const [notchOffset, setNotchOffset] = useState(
+		() => parseFloat(localStorage.getItem("bloom-notch-offset") ?? "0") || 0
+	);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(20);
 	const [updateStatus, setUpdateStatus] = useState<
 		"idle" | "checking" | "available" | "uptodate" | "error" | "downloading" | "installing"
@@ -317,6 +321,7 @@ export function useSettings() {
 
 			apply(getVal("bloom-notch-mode"), setNotchMode, (v) => (v === "auto-hide" ? "smart" : v));
 			apply(getVal("bloom-notch-edge-delay"), setNotchEdgeDelay, parseInt);
+			apply(getVal("bloom-notch-offset"), setNotchOffset, (v) => parseFloat(v) || 0);
 			apply(getVal("bloom-dock-mode"), setDockMode, (v) => (v === "auto-hide" ? "smart" : v));
 			apply(getVal("bloom-dock-edge-delay"), setDockEdgeDelay, parseInt);
 
@@ -448,6 +453,7 @@ export function useSettings() {
 		"bloom-dock-edge-delay": setDockEdgeDelay,
 		"bloom-notch-mode": setNotchMode,
 		"bloom-notch-edge-delay": setNotchEdgeDelay,
+		"bloom-notch-offset": { set: setNotchOffset, defaultValue: 0 },
 		"bloom-dock-enabled": setDockEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
@@ -973,6 +979,11 @@ export function useSettings() {
 		saveSetting("bloom-notch-edge-delay", val.toString());
 	};
 
+	const handleNotchOffsetChange = (val: number) => {
+		setNotchOffset(val);
+		saveSetting("bloom-notch-offset", val.toString());
+	};
+
 	const handleThresholdChange = (val: number) => {
 		setLowBatteryThreshold(val);
 		saveSetting("bloom-low-battery-threshold", val.toString());
@@ -1198,6 +1209,8 @@ export function useSettings() {
 		setNotchModeValue,
 		notchEdgeDelay,
 		handleNotchEdgeDelayChange,
+		notchOffset,
+		handleNotchOffsetChange,
 		calendarMondayFirst,
 		toggleCalendarMondayFirst,
 		calendarEnabled,

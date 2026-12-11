@@ -857,6 +857,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `ui.notchTab.atLeastOnePanel` | The notch needs at least one panel |
+| `ui.notchTab.offset` | Offset from Top |
+| `ui.notchTab.offsetNone` | The notch hangs from the top edge |
+| `ui.notchTab.offsetDesc` | The notch floats {{offset}}px below the top edge |
 | `ui.notchTab.restOnTheTopEdgeForNotchedgedelayMsToReveal` | Rest on the top edge for {{notchEdgeDelay}}ms to reveal |
 | `ui.notchTab.panels` | Panels |
 | `ui.notchTab.mondayFirstCalendar` | Monday-first Calendar |

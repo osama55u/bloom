@@ -6,12 +6,14 @@
 //! is open it is raised above everything so the menu isn't hidden.
 
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Graphics::Gdi::{GetSysColor, COLOR_BACKGROUND};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
@@ -19,11 +21,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_NOTOPMOST, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+};
 
 pub const SETTING_KEY: &str = "bloom-menubar-enabled";
 /// Window height in CSS px: the 30px bar plus room for its menus.
 const WINDOW_HEIGHT: f64 = 520.0;
 const FOREGROUND_POLL: Duration = Duration::from_millis(250);
+/// Height of the bar itself in CSS px (keep in sync with BAR_HEIGHT in MenuBar.tsx).
+const BAR_HEIGHT: f64 = 30.0;
+/// How often the wallpaper is checked for a change; measuring only follows one.
+const WALLPAPER_POLL: Duration = Duration::from_secs(2);
 
 static LAST_FOREGROUND: AtomicIsize = AtomicIsize::new(-1);
 /// True while a menu holds the bar above everything.
@@ -31,6 +40,9 @@ static RAISED: AtomicBool = AtomicBool::new(false);
 /// The bar's window, for the mouse hook, which runs on its own thread.
 static BAR_HWND: AtomicIsize = AtomicIsize::new(0);
 static APP: OnceLock<AppHandle> = OnceLock::new();
+/// The wallpaper last measured (its path, change time, size and the screen
+/// it fills) and the brightness under the bar, from 0 (black) to 1 (white).
+static WALLPAPER: Mutex<Option<(String, f64)>> = Mutex::new(None);
 
 #[derive(Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -277,6 +289,145 @@ pub fn setup(app: &AppHandle) {
             let _ = handle.emit_to("menubar", "menubar-foreground", app);
         }
     });
+    let handle = app.clone();
+    std::thread::spawn(move || loop {
+        if crate::state::SHUTTING_DOWN.load(Ordering::Relaxed) {
+            return;
+        }
+        if enabled(&handle) {
+            update_wallpaper_brightness(&handle);
+        }
+        std::thread::sleep(WALLPAPER_POLL);
+    });
+}
+
+/// The current wallpaper image, or None for a solid colour background. A
+/// wallpaper whose source file is gone (a slideshow, Spotlight, a deleted
+/// picture) is still on disk as the shell's transcoded copy.
+fn wallpaper_path() -> Option<PathBuf> {
+    let mut buf = [0u16; 520];
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            buf.len() as u32,
+            Some(buf.as_mut_ptr().cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .ok()?;
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    if len == 0 {
+        return None;
+    }
+    let path = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+    if path.is_file() {
+        return Some(path);
+    }
+    let transcoded = PathBuf::from(std::env::var_os("APPDATA")?)
+        .join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+    transcoded.is_file().then_some(transcoded)
+}
+
+/// Perceived brightness of an sRGB colour, from 0 to 1.
+fn luma(r: u8, g: u8, b: u8) -> f64 {
+    (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64) / 255.0
+}
+
+/// Mean brightness of what a wallpaper shown with "Fill" puts under the top
+/// `strip` px of a `width` × `height` screen: the image is scaled to cover
+/// the screen and centred, and what overflows is cropped. Other fit modes
+/// differ little along the top edge. Samples a grid rather than every pixel.
+pub fn top_strip_brightness(image: &image::RgbImage, width: f64, height: f64, strip: f64) -> f64 {
+    let (iw, ih) = (image.width() as f64, image.height() as f64);
+    if iw < 1.0 || ih < 1.0 || width <= 0.0 || height <= 0.0 {
+        return 0.0;
+    }
+    let scale = (width / iw).max(height / ih);
+    let x0 = (iw * scale - width) / 2.0 / scale;
+    let y0 = (ih * scale - height) / 2.0 / scale;
+    let x1 = (x0 + width / scale).min(iw);
+    let y1 = (y0 + strip.max(1.0) / scale).clamp(y0 + 1.0, ih);
+    let step_x = ((x1 - x0) / 240.0).max(1.0);
+    let step_y = ((y1 - y0) / 12.0).max(1.0);
+    let (mut sum, mut count) = (0.0, 0u32);
+    let mut y = y0;
+    while y < y1 {
+        let mut x = x0;
+        while x < x1 {
+            let pixel = image.get_pixel(x as u32, y as u32);
+            sum += luma(pixel[0], pixel[1], pixel[2]);
+            count += 1;
+            x += step_x;
+        }
+        y += step_y;
+    }
+    if count == 0 {
+        0.0
+    } else {
+        sum / count as f64
+    }
+}
+
+/// Measures the wallpaper under the bar when it (or the screen) changed, and
+/// tells the bar, which turns its text dark on a light wallpaper.
+fn update_wallpaper_brightness(app: &AppHandle) {
+    let Some(monitor) = window(app).and_then(|win| win.current_monitor().ok().flatten()) else {
+        return;
+    };
+    let (width, height) = (monitor.size().width as f64, monitor.size().height as f64);
+    let strip = BAR_HEIGHT * monitor.scale_factor();
+    let path = wallpaper_path();
+    let stamp = path
+        .as_ref()
+        .and_then(|path| std::fs::metadata(path).ok())
+        .map(|meta| {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_millis());
+            format!("{modified}:{}", meta.len())
+        });
+    let solid = unsafe { GetSysColor(COLOR_BACKGROUND) };
+    let key = match (&path, stamp) {
+        (Some(path), Some(stamp)) => format!("{}|{stamp}|{width}x{height}", path.display()),
+        _ => format!("solid|{solid}"),
+    };
+    if WALLPAPER
+        .lock()
+        .ok()
+        .and_then(|last| last.as_ref().map(|(last, _)| *last == key))
+        == Some(true)
+    {
+        return;
+    }
+    let brightness = match &path {
+        Some(path) => {
+            let Some(image) = image::ImageReader::open(path)
+                .ok()
+                .and_then(|reader| reader.with_guessed_format().ok())
+                .and_then(|reader| reader.decode().ok())
+            else {
+                return;
+            };
+            top_strip_brightness(&image.to_rgb8(), width, height, strip)
+        }
+        // COLORREF: 0x00BBGGRR.
+        None => luma(solid as u8, (solid >> 8) as u8, (solid >> 16) as u8),
+    };
+    if let Ok(mut last) = WALLPAPER.lock() {
+        *last = Some((key, brightness));
+    }
+    let _ = app.emit_to("menubar", "menubar-wallpaper", brightness);
+}
+
+/// The brightness last measured under the bar, if any yet.
+#[tauri::command]
+pub fn menubar_wallpaper_brightness() -> Option<f64> {
+    WALLPAPER
+        .lock()
+        .ok()
+        .and_then(|last| last.as_ref().map(|(_, brightness)| *brightness))
 }
 
 /// The app in front, ignoring Bloom's own windows and the shell's taskbar.
@@ -738,5 +889,54 @@ mod tests {
         assert!(is_shell_window("Progman"));
         assert!(is_shell_window("Shell_TrayWnd"));
         assert!(!is_shell_window("CabinetWClass"));
+    }
+}
+
+#[cfg(test)]
+mod wallpaper_tests {
+    use super::top_strip_brightness;
+
+    fn halves(width: u32, height: u32, top: u8, bottom: u8) -> image::RgbImage {
+        image::RgbImage::from_fn(width, height, |_, y| {
+            let v = if y < height / 2 { top } else { bottom };
+            image::Rgb([v, v, v])
+        })
+    }
+
+    #[test]
+    fn white_and_black_wallpapers() {
+        let white = image::RgbImage::from_pixel(64, 36, image::Rgb([255, 255, 255]));
+        let black = image::RgbImage::from_pixel(64, 36, image::Rgb([0, 0, 0]));
+        assert!((top_strip_brightness(&white, 1920.0, 1080.0, 30.0) - 1.0).abs() < 1e-9);
+        assert!(top_strip_brightness(&black, 1920.0, 1080.0, 30.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn reads_only_the_top_strip() {
+        // Light sky over dark ground: the bar sits on the sky.
+        let image = halves(160, 90, 240, 20);
+        assert!(top_strip_brightness(&image, 1920.0, 1080.0, 30.0) > 0.9);
+        let image = halves(160, 90, 20, 240);
+        assert!(top_strip_brightness(&image, 1920.0, 1080.0, 30.0) < 0.1);
+    }
+
+    #[test]
+    fn fill_crops_a_tall_image_from_its_middle() {
+        // A square image filling a wide screen loses its top and bottom; the
+        // bar then sits a quarter of the way down, here still in the top half.
+        let image = halves(100, 100, 250, 0);
+        assert!(top_strip_brightness(&image, 1600.0, 900.0, 30.0) > 0.9);
+        // A very tall one shows only its middle, where it turns dark.
+        let image = image::RgbImage::from_fn(10, 1000, |_, y| {
+            let v = if y < 480 { 250 } else { 0 };
+            image::Rgb([v, v, v])
+        });
+        assert!(top_strip_brightness(&image, 1920.0, 1080.0, 30.0) < 0.1);
+    }
+
+    #[test]
+    fn empty_inputs_are_dark() {
+        let image = image::RgbImage::new(0, 0);
+        assert_eq!(top_strip_brightness(&image, 1920.0, 1080.0, 30.0), 0.0);
     }
 }

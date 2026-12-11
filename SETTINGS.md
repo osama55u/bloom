@@ -63,6 +63,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | ------------------------ | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `bloom-notch-mode`       | `"fixed"` / `"smart"` / `"peek"` | `"fixed"` | Notch (top bar) visibility behavior. Same modes as dock. **peek** shows the notch briefly on media events and notifications.   |
 | `bloom-notch-edge-delay` | milliseconds `"0"`–`"2000"`      | `"200"`   | In smart/peek mode, how long the cursor must rest against the top screen edge before the notch peeks. `"0"` reveals instantly. |
+| `bloom-notch-offset` | px `"0"`–`"24"`      | `"0"`   | Lowers the whole notch, shape included, this far below the top edge (before scaling). The reserved top strip grows with it. Changing it re-registers AppBars. |
 
 ### Weather
 

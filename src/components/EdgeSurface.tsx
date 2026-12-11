@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
-import { edgeSurfaceContour, resolveCornerRadius, type FlareShape } from "./edgeSurfaceContour";
+import {
+	edgeSurfaceContour,
+	resolveCornerRadius,
+	TIGHT_FLARE_HANDLE,
+	TIGHT_FLARE_RADIUS,
+	type FlareShape
+} from "./edgeSurfaceContour";
 import "./EdgeSurface.css";
 
 type Edge = "top" | "bottom" | "left" | "right";
@@ -56,30 +62,39 @@ export function EdgeSurface({
 				parent.style.borderTopLeftRadius,
 				parent.style.borderTopRightRadius,
 				parent.style.borderBottomLeftRadius,
-				parent.style.borderBottomRightRadius
+				parent.style.borderBottomRightRadius,
+				parent.style.getPropertyValue("--flare-size"),
+				parent.style.getPropertyValue("--flare-handle")
 			].join(",");
 		let previousRadiusStyle = radiusStyleKey();
 		let previousClass = parent.className;
 
 		const draw = () => {
-			if (!(width > 26 && height > 0)) return;
 			const style = getComputedStyle(parent);
-			// Percentages reference the pill; the surface extends 13px past each side.
+			const surfaceStyle = getComputedStyle(surface);
+			// Tight flares can grow (--flare-size in EdgeSurface.css) and the
+			// surface reaches past the pill by their size; soft flares are 13px.
+			const tight = {
+				size: parseFloat(surfaceStyle.getPropertyValue("--flare-size")) || TIGHT_FLARE_RADIUS,
+				handle: parseFloat(surfaceStyle.getPropertyValue("--flare-handle")) || TIGHT_FLARE_HANDLE
+			};
+			const inset = flareShape === "tight" ? tight.size : 13;
+			if (!(width > 2 * inset && height > 0)) return;
+			// Percentages reference the pill, which is the surface less both flares.
 			const radii = [
 				style.borderTopLeftRadius,
 				style.borderTopRightRadius,
 				style.borderBottomLeftRadius,
 				style.borderBottomRightRadius
-			].map((value) => resolveCornerRadius(value, width - 26, height));
+			].map((value) => resolveCornerRadius(value, width - 2 * inset, height));
 			if (paletteDirty) {
-				const surfaceStyle = getComputedStyle(surface);
 				colors = ["--surface-line", "--surface-side-light", "--surface-highlight"].map((property) =>
 					surfaceStyle.getPropertyValue(property).trim()
 				);
 				paletteDirty = false;
 			}
 			const ratio = window.devicePixelRatio * Math.max(1, resolutionScale);
-			const pathData = edgeSurfaceContour(width, height, radii, edge, flares, flareShape);
+			const pathData = edgeSurfaceContour(width, height, radii, edge, flares, flareShape, tight);
 			const geometry = [pathData, ratio, ...colors].join("|");
 			if (geometry === previousGeometry) return;
 			previousGeometry = geometry;
@@ -117,8 +132,8 @@ export function EdgeSurface({
 			if (flares) {
 				const fade = context.createLinearGradient(0, 0, width, 0);
 				fade.addColorStop(0, "transparent");
-				fade.addColorStop(13 / width, "white");
-				fade.addColorStop(1 - 13 / width, "white");
+				fade.addColorStop(inset / width, "white");
+				fade.addColorStop(1 - inset / width, "white");
 				fade.addColorStop(1, "transparent");
 				context.save();
 				context.globalCompositeOperation = "destination-in";

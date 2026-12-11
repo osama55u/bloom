@@ -5,8 +5,12 @@ import { ChevronDown, EthernetPort, Search, Volume2, VolumeX, Wifi, WifiOff } fr
 import { useTranslation } from "./i18n";
 import { createRegionSender, measureElements, type RegionRect } from "./windowRegion";
 
-/** Height of the bar itself, in CSS px. */
+/** Height of the bar itself, in CSS px (keep in sync with BAR_HEIGHT in menubar.rs). */
 const BAR_HEIGHT = 30;
+/** From this wallpaper brightness under the bar (0 black to 1 white) the
+ *  bar's text and glyphs turn dark, like the Mac's menu bar on a light
+ *  desktop picture. */
+const LIGHT_WALLPAPER_THRESHOLD = 0.75;
 
 interface ForegroundApp {
 	hwnd: number;
@@ -204,6 +208,20 @@ export default function MenuBar() {
 		};
 	}, []);
 
+	// The wallpaper's brightness under the bar, measured by the backend
+	// whenever the wallpaper changes.
+	const [wallpaperBrightness, setWallpaperBrightness] = useState<number | null>(null);
+	useEffect(() => {
+		invoke<number | null>("menubar_wallpaper_brightness")
+			.then((brightness) => brightness !== null && setWallpaperBrightness(brightness))
+			.catch(() => {});
+		const unlisten = listen<number>("menubar-wallpaper", (event) => setWallpaperBrightness(event.payload));
+		return () => {
+			unlisten.then((stop) => stop());
+		};
+	}, []);
+	const onLightWallpaper = wallpaperBrightness !== null && wallpaperBrightness >= LIGHT_WALLPAPER_THRESHOLD;
+
 	// The window is resized after display changes; the region follows.
 	const [, setViewport] = useState(0);
 	useEffect(() => {
@@ -382,7 +400,7 @@ export default function MenuBar() {
 
 	return (
 		<div className="mb-root" onMouseDown={(event) => event.target === event.currentTarget && close()}>
-			<div className="mb-bar">
+			<div className={`mb-bar${onLightWallpaper ? " on-light" : ""}`}>
 				<div className="mb-side">
 					<button
 						type="button"

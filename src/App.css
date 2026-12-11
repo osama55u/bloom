@@ -46,7 +46,7 @@ img {
 	--surface-edge: var(--bloom-text, white);
 	--surface-light: white;
 	isolation: isolate;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
 	border: none;
 	color: var(--bloom-text, white);
 	pointer-events: auto;
@@ -71,6 +71,23 @@ img {
 
 .bloom.expanded {
 	--notch-bg: var(--bloom-bg-expanded, rgba(0, 0, 0, 0.92));
+}
+
+/* Smooth bottom corners, like a laptop camera notch, on the single row and
+   on everything it opens into. Content clipped to the notch's lower corners
+   uses --notch-panel-radius and the same corner shape (keep the radius in
+   sync with NOTCH_PANEL_RADIUS in App.tsx). The surface's fill is clipped
+   with clip-path: border-box elsewhere, which ignores corner-shape, so here
+   it relies on its own rounded box. */
+.bloom {
+	--notch-panel-radius: 23px;
+	--notch-corner-shape: superellipse(1.2);
+	corner-shape: var(--notch-corner-shape);
+}
+
+.bloom > .edge-surface::before {
+	clip-path: none;
+	box-shadow: none;
 }
 
 .main-row {
@@ -159,6 +176,10 @@ img {
 	color: var(--bloom-text, white);
 	text-align: left;
 	cursor: pointer;
+	/* The full message is laid out at the expanded width from the start
+	   (NOTIF_EXPANDED_TEXT_WIDTH in App.tsx) and revealed as the pill grows,
+	   instead of rewrapping on every frame. */
+	overflow: hidden;
 }
 
 .notch-notification-head {
@@ -326,7 +347,8 @@ img {
 	overflow: hidden;
 	padding: 0 12px;
 	box-sizing: border-box;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 }
 
 .media-details {
@@ -522,6 +544,25 @@ img {
 	backface-visibility: hidden;
 	position: absolute;
 	transition: color 0.2s ease;
+}
+
+/* The notch clock in 911 Porscha, taken from the font installed on this PC
+   and never bundled (a fan font, likely free for personal use only). Only
+   applied once the font has loaded (the clock-font-911 class on <html>, set
+   in App.tsx), so a PC without it keeps the regular clock at its size. The
+   timer keeps the regular face. */
+@font-face {
+	font-family: "Bloom Clock 911";
+	src:
+		local("911 Porscha Condensed Italic"),
+		local("911porschav3condital");
+}
+
+.clock-font-911 .time.clock-time {
+	font-family: "Bloom Clock 911", sans-serif;
+	font-size: 17px;
+	font-weight: 400;
+	letter-spacing: 0.25px;
 }
 
 .compact-timer {
@@ -925,7 +966,8 @@ img {
 	gap: 16px;
 	color: var(--bloom-text, white);
 	box-sizing: border-box;
-	border-radius: 0 0 28px 28px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 	overflow: hidden;
 	background: transparent;
 	margin-top: 1px;
@@ -1393,7 +1435,8 @@ img {
 
 .bloom.calendar-mode {
 	padding-top: 4px;
-	border-radius: 0 0 28px 28px !important;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius) !important;
+	corner-shape: var(--notch-corner-shape);
 }
 
 /* Compact Premium Expanded Music */
@@ -1694,7 +1737,8 @@ img {
 	overflow: hidden;
 	pointer-events: none;
 	z-index: 0;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 }
 
 .notch-ambient-glow img {
@@ -1758,7 +1802,8 @@ img {
 	justify-content: space-between;
 	align-items: center;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 	overflow: hidden;
 }
 
@@ -1786,7 +1831,8 @@ img {
 	display: flex;
 	flex-direction: column;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 28px 28px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 	overflow: hidden;
 }
 
@@ -2394,7 +2440,8 @@ img {
 	flex-direction: column;
 	gap: 6px;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 	overflow: hidden;
 }
 
@@ -3135,7 +3182,8 @@ img {
 	display: flex;
 	flex-direction: column;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 28px 28px;
+	border-radius: 0 0 var(--notch-panel-radius) var(--notch-panel-radius);
+	corner-shape: var(--notch-corner-shape);
 	overflow: hidden;
 }
 

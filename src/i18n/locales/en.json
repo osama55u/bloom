@@ -709,6 +709,9 @@
 		},
 		"notchTab": {
 			"atLeastOnePanel": "The notch needs at least one panel",
+			"offset": "Offset from Top",
+			"offsetNone": "The notch hangs from the top edge",
+			"offsetDesc": "The notch floats {{offset}}px below the top edge",
 			"restOnTheTopEdgeForNotchedgedelayMsToReveal": "Rest on the top edge for {{notchEdgeDelay}}ms to reveal",
 			"panels": "Panels",
 			"mondayFirstCalendar": "Monday-first Calendar",
